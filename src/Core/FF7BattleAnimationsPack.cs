@@ -22,25 +22,18 @@
 using System;
 using System.IO;
 using System.Collections.Generic;
-using System.Windows.Forms;
 using System.Runtime.InteropServices;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
-namespace KimeraCS
+namespace KimeraCS.Core
 {
-
-    using Defines;
 
     using static FF7Skeleton;
     using static FF7BattleSkeleton;
     using static FF7BattleAnimation;
 
     using static Utils;
-    using static FileTools;
 
-    public class FF7BattleAnimationsPack
+    public static class FF7BattleAnimationsPack
     {
         //  Battle animations notes by L.Spiro and Qhimm:
         //  http://wiki.qhimm.com/FF7/Battle/Battle_Animation_(PC)
@@ -58,13 +51,13 @@ namespace KimeraCS
             public int nbWeaponAnims;
             public List<BattleAnimation> SkeletonAnimations;
             public List<BattleAnimation> WeaponAnimations;
+            public string strBattleAnimPackFileName;
+            public string strAnimsPackFullFileName;
             public bool IsLimit;
+            public readonly bool WrongAnimationCount;
 
             public BattleAnimationsPack(BattleSkeleton bSkeleton, string strFileName)
             {
-                string strBattleAnimPackFileName;
-                string strAnimsPackFullFileName;                             
-
                 nAnimations = 0;
                 nbSkeletonAnims = 0;
                 nbWeaponAnims = 0;
@@ -76,13 +69,12 @@ namespace KimeraCS
                 if (bSkeleton.IsBattleLocation)
                 {
                     CreateEmptyBattleAnimationsPack(ref this, bSkeleton.nBones + 1);
-                    strGlobalBattleAnimationName = "--";
                 }
                 else
                 {
                     switch (modelType)
                     {
-                        case K_AA_SKELETON:
+                        case ModelType.K_AA_SKELETON:
                             if (Path.GetExtension(strFileName).Length == 4)
                                 strBattleAnimPackFileName = Path.GetFileName(strFileName).ToUpper();
                             else
@@ -93,40 +85,38 @@ namespace KimeraCS
                                 else
                                     strBattleAnimPackFileName = Path.GetFileNameWithoutExtension(strFileName).ToUpper();
                             }
-
-
-                            strGlobalBattleAnimationName = strBattleAnimPackFileName;
                             break;
 
                         default:
                             strBattleAnimPackFileName = Path.GetFileNameWithoutExtension(strFileName).ToUpper() + ".A00";
-
-                            strGlobalMagicAnimationName = strBattleAnimPackFileName;
                             break;
                     }
-
 
                     strAnimsPackFullFileName = Path.GetDirectoryName(strFileName) + "\\" + strBattleAnimPackFileName;
 
                     if (File.Exists(strAnimsPackFullFileName))
+                    {
+                        int result;
                         if (bSkeleton.CanHaveLimitBreak && Path.GetExtension(strFileName).Length == 4)
                         {
                             IsLimit = true;
-                            LoadBattleAnimationsPack(strAnimsPackFullFileName, bSkeleton.nBones, 8, 8, ref this);
+                            result = LoadBattleAnimationsPack(strAnimsPackFullFileName, bSkeleton.nBones, 8, 8, ref this);
                         }
                         else
-                            LoadBattleAnimationsPack(strAnimsPackFullFileName, bSkeleton.nBones,
-                                                     bSkeleton.nsSkeletonAnims, bSkeleton.nsWeaponsAnims, ref this);
+                            result = LoadBattleAnimationsPack(strAnimsPackFullFileName, bSkeleton.nBones,
+                                bSkeleton.nsSkeletonAnims, bSkeleton.nsWeaponsAnims, ref this);
+                        WrongAnimationCount = result == 1;
+                    }
                     else
                         CreateCompatibleBattleAnimationsPack(bSkeleton, ref this);
                 }
             }
         }
 
-        public static void LoadBattleAnimationsPack(string strAnimsPackFullFileName, int nsSkeletonBones,
+        public static int LoadBattleAnimationsPack(string strAnimsPackFullFileName, int nsSkeletonBones,
                                                     int nsSkeletonAnims, int nsWeaponsAnims, ref BattleAnimationsPack bAnimationsPack)
         {
-            int ai;
+            int ai, result = 0;
             byte[] fileBuffer;
             //  Debug.Print "Loadng animations pack " + fileName
             //  Debug.Print "Reading pack "; fileName
@@ -145,11 +135,9 @@ namespace KimeraCS
 
                         if (nsSkeletonAnims > bAnimationsPack.nAnimations)
                         {
-                            MessageBox.Show("Warning. The number of animations of the Battle Animation Pack " +
-                                            "is lower than the number of animations of the Battle Skeleton " +
-                                            "header. FIXING.", "Warning", MessageBoxButtons.OK);
-
+                            // Auto-fix: Animation pack has fewer animations than skeleton header expects
                             nsSkeletonAnims = bAnimationsPack.nAnimations;
+                            result = 1;
 
                             if (!bAnimationsPack.IsLimit) bSkeleton.nsSkeletonAnims = nsSkeletonAnims;
                         }
@@ -186,12 +174,10 @@ namespace KimeraCS
             }
             catch (Exception ex)
             {
-                strGlobalExceptionMessage = ex.Message;
-
-                MessageBox.Show("Error reading Battle Animation Pack file " + Path.GetFileName(strAnimsPackFullFileName) + ".",
-                                "Error", MessageBoxButtons.OK);
+                throw new FileLoadException("Error reading Battle Animation Pack file " + Path.GetFileName(strAnimsPackFullFileName) + ".",
+                                            strAnimsPackFullFileName, ex);
             }
-
+            return result;
         }
 
 
@@ -322,7 +308,7 @@ namespace KimeraCS
                         ai++;
                     }
 
-                    if (!bBlockOverSize && modelType == K_AA_SKELETON)
+                    if (!bBlockOverSize && modelType == ModelType.K_AA_SKELETON)
                     {
                         ai = 0;
                         while (ai < bAnimationsPack.nbWeaponAnims && !bBlockOverSize)
@@ -339,13 +325,10 @@ namespace KimeraCS
 
             if (bBlockOverSize)
             {
-                MessageBox.Show("The size of the Battle Animation is higher than the maximum " +
-                                "size (65535) expected by FF7 format. Animation not saved.", "Error", MessageBoxButtons.OK);
-                
-                // Restore Battle Animations Pack 
+                // Restore Battle Animations Pack
                 bAnimationsPack = CopybAnimationsPack(tmpbAnimationsPack);
 
-                return -2;
+                throw new AnimationSizeException($"The size of the Battle Animation is higher than the maximum size (65535) expected by FF7 format.");
             }
             else
             {
@@ -394,14 +377,15 @@ namespace KimeraCS
         //  ---------------------------------------------------------------------------------------------------
         public static BattleAnimationsPack CopybAnimationsPack(BattleAnimationsPack bAnimationsPackIn)
         {
-            BattleAnimationsPack bAnimationsPackOut;
+            BattleAnimationsPack bAnimationsPackOut = new()
+            {
+                nAnimations = bAnimationsPackIn.nAnimations,
+                nbSkeletonAnims = bAnimationsPackIn.nbSkeletonAnims,
+                nbWeaponAnims = bAnimationsPackIn.nbWeaponAnims,
+                IsLimit = bAnimationsPackIn.IsLimit,
 
-            bAnimationsPackOut.nAnimations = bAnimationsPackIn.nAnimations;
-            bAnimationsPackOut.nbSkeletonAnims = bAnimationsPackIn.nbSkeletonAnims;
-            bAnimationsPackOut.nbWeaponAnims = bAnimationsPackIn.nbWeaponAnims;
-            bAnimationsPackOut.IsLimit = bAnimationsPackIn.IsLimit;
-
-            bAnimationsPackOut.SkeletonAnimations = new List<BattleAnimation>();
+                SkeletonAnimations = new List<BattleAnimation>()
+            };
             foreach (BattleAnimation itmbAnimation in bAnimationsPackIn.SkeletonAnimations) bAnimationsPackOut.SkeletonAnimations.Add(CopybAnimation(itmbAnimation));
 
             bAnimationsPackOut.WeaponAnimations = new List<BattleAnimation>();
@@ -423,10 +407,8 @@ namespace KimeraCS
             // First check if exists
             if (!File.Exists(fileAnimFullPath))
             {
-                MessageBox.Show("The Battle Animations Pack file " + Path.GetFileName(fileAnimFullPath) + " does not exists. " +
-                                "Animation not loaded for getting the number of bones.",
-                                "Error");
-                return numBones;
+                throw new FileNotFoundException("The Battle Animations Pack file " + Path.GetFileName(fileAnimFullPath) + " does not exist.",
+                                                fileAnimFullPath);
             }
 
             // Read All *DA Model file into memory for get numBones
@@ -456,21 +438,12 @@ namespace KimeraCS
             tmpnBonesAnim = GetNumBattleBones(strFileAnimationsPack);
 
             if (tmpnBonesAnim > 1 )
-                if (bSkeleton.skeletonType == 0 ||bSkeleton.skeletonType == 2 || modelType == K_MAGIC_SKELETON) 
+                if (bSkeleton.skeletonType == ModelType.K_P_FIELD_MODEL ||
+                    bSkeleton.skeletonType == ModelType.K_P_MAGIC_MODEL ||
+                    modelType == ModelType.K_MAGIC_SKELETON) 
                     tmpnBonesAnim--;
 
             return tmpnBonesAnim == bSkeleton.nBones; 
         }
-
-        public static bool IsLimitAnimation (string strbAnimationFileName)
-        {
-            foreach (STLimitsRegister itmLimit in lstBattleLimitsAnimations)
-                if (itmLimit.lstLimitsAnimations.Contains(strbAnimationFileName.ToUpper()))
-                    return true;
-
-            return false;
-        }
-
-
     }
 }

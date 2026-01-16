@@ -1,67 +1,44 @@
-﻿using System;
-using System.IO;
-using System.Windows.Forms;
-using System.Windows.Forms.Design;
+﻿using OpenTK.Graphics.OpenGL.Compatibility;
+using System;
 using System.Collections.Generic;
-using System.Timers;
-using System.ComponentModel;
-using System.Data;
 using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
-using System.Linq;
-using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
-using System.Runtime.InteropServices;
-
-
-using HDC = System.IntPtr;
+using System.IO;
+using System.Reflection;
+using System.Windows.Forms;
+using OpenTK.Mathematics;
+using KimeraCS.Core;
+using KimeraCS.Rendering;
 
 
 namespace KimeraCS
 {
-
-    using Defines;
-
-    using static FrmPEditor;
-    using static FrmStatistics;
-
-    using static FF7Skeleton;
-    using static FF7FieldSkeleton;
+    using static FF7BattleAnimation;
+    using static FF7BattleAnimationsPack;
+    using static FF7BattleSkeleton;
     using static FF7FieldAnimation;
     using static FF7FieldRSDResource;
-
-    using static FF7BattleSkeleton;
-    using static FF7BattleAnimationsPack;
-    using static FF7BattleAnimation;
-
-    using static FF7TEXTexture;
+    using static FF7FieldSkeleton;
     using static FF7PModel;
+    using static FF7Skeleton;
+    using static FF7TEXTexture;
     using static FF7TMDModel;
-
-    using static ModelDrawing;
+    using static FileTools;
+    using static FrmPEditor;
     using static InputBoxCS;
-
-    using static Lighting;
     using static Model_3DS;
-
+    using static ModelDrawing;
     using static UndoRedo;
     using static Utils;
-    using static FileTools;
-    using static OpenGL32;
-    using static User32;
-    using static GDI32;
-    using System.Reflection;
+    using static Utils_WinForms;
 
     public partial class FrmSkeletonEditor : Form
     {
 
-        public string STR_APPNAME = $"{Assembly.GetExecutingAssembly().GetName().Name} v{Assembly.GetExecutingAssembly().GetName().Version}";
+        private string STR_APPNAME = $"{Assembly.GetExecutingAssembly().GetName().Name} v{Assembly.GetExecutingAssembly().GetName().Version}";
 
-        public static int modelWidth;
-        public static int modelHeight;
+        //private static int modelWidth;
+        //private static int modelHeight;
 
         public static int SelectedBone;
         public static int SelectedBonePiece;
@@ -72,57 +49,53 @@ namespace KimeraCS
         public static double DIST;
         public static float panX, panY, panZ;
 
-        public static bool bLoaded, bChangesDone;
-        public static bool selectBoneForWeaponAttachmentQ;
-        public static int nWeapons;
+        public static bool bChangesDone;
+        private static bool selectBoneForWeaponAttachmentQ;
+        //private static int nWeapons;
 
-        public static int x_last, y_last;
+        private static int x_last, y_last;
 
-        public static bool loadingBoneModifiersQ;
-        public static bool loadingBonePieceModifiersQ;
-        public static bool loadingAnimationQ;
-        public static bool controlPressedQ;
+        private static bool loadingBoneModifiersQ;
+        private static bool loadingBonePieceModifiersQ;
+        private static bool loadingAnimationQ;
+        private static bool controlPressedQ;
 
-        //public static bool OpenGLValid = false;
-
-        public static HDC panelModelDC;
-        public static HDC textureViewerDC;
-        public static HDC OGLContext;
+        //private static bool OpenGLValid = false;
 
         // This is for the Copy/Paste Frame feature
         FieldFrame CopyfFieldFrame;
         BattleFrame CopybBattleFrame;
         BattleFrame CopybBattleWFrame;
 
-        // Public vars of controls
+        // private vars of controls
         // Drawing
-        public static bool bDListsEnable;
-        public static bool bShowBones;
-        public static bool bShowGround;
-        public static bool bShowLastFrameGhost;
-        public static bool bDontRefreshPicture;
+        private static bool bDListsEnable;
+        private static bool bShowBones;
+        private static bool bShowGround;
+        private static bool bShowLastFrameGhost;
+        private static bool bDontRefreshPicture;
 
         // Animation
-        public static int iCurrentFrameScroll;
+        private static int iCurrentFrameScroll;
         public static int ianimIndex;
         public static int ianimWeaponIndex;
-        public static int iFPS;
-        public static float fFPS;
+        private static int iFPS;
+        private static float fFPS;
 
         // Lighting
-        public static bool bchkFrontLight;
-        public static bool bchkRearLight;
-        public static bool bchkRightLight;
-        public static bool bchkLeftLight;
-        public static bool infinityFarQ;
-        public static float fLightPosXScroll, fLightPosYScroll, fLightPosZScroll;
+        private static bool bchkFrontLight;
+        private static bool bchkRearLight;
+        private static bool bchkRightLight;
+        private static bool bchkLeftLight;
+        private static bool infinityFarQ;
+        private static float fLightPosXScroll, fLightPosYScroll, fLightPosZScroll;
 
         // Mouse PanelModel
         private bool pbMouseIsDown;
-        public bool pbIsMinimized;
+        //private bool pbIsMinimized;
 
         // Undo/Redo feature
-        public static bool DoNotAddStateQ;
+        private static bool DoNotAddStateQ;
 
         // Helper Vars
         int nUDTexUpDown;
@@ -142,26 +115,27 @@ namespace KimeraCS
         public FrmPEditor frmPEdit;
 
         // Texture Viewer vars
-        public FrmTextureViewer frmTexViewer;
+        private FrmTextureViewer frmTexViewer;
         public bool bPaintGreen;
         public int iTexCoordViewerScale;
 
         // Statistics vars
-        public FrmStatistics frmStats;
+        private FrmStatistics frmStats;
 
         // TMD Object List
-        public FrmTMDObjList frmTMDOL;
+        private FrmTMDObjList frmTMDOL;
 
         // DPI vars
         public decimal dDPIScaleFactor;
 
         // Show Normals
-        public static bool bShowVertexNormals, bShowFaceNormals;
-        public static int iNormalsColor;
-        public static float fNormalsScale;
+        //private static bool bShowVertexNormals, bShowFaceNormals;
+        private static NormalsDisplayMode normalsViewMode;
+        private static int iNormalsColor;
+        private static float fNormalsScale;
 
         // SaveAs global variable
-        public static string strGlobalPathSaveAsSkeletonFolder;
+        private static string strGlobalPathSaveAsSkeletonFolder;
 
 
         /////////////////////////////////////////////////////////////
@@ -175,36 +149,37 @@ namespace KimeraCS
 
         /////////////////////////////////////////////////////////////
         // OpenGL methods:
-        public void SetOGLSettings()
+        private void SetOGLSettings()
         {
 
-            glClearDepth(1.0f);
+            GL.ClearDepth(1.0f);
 
-            glEnable(GLCapability.GL_DEPTH_TEST);
-            glDepthFunc(GLFunc.GL_LEQUAL);
+            GL.Enable(EnableCap.DepthTest);
+            GL.DepthFunc(DepthFunction.Lequal);
 
-            SetBlendMode(BLEND_MODE.BLEND_NONE);
+            SetBlendMode(BlendMode.None);
 
-            glCullFace(GLFace.GL_FRONT);
-            glEnable(GLCapability.GL_CULL_FACE);
+            GL.CullFace(TriangleFace.Front);
+            GL.Enable(EnableCap.CullFace);
 
-            glEnable(GLCapability.GL_ALPHA_TEST);
-            glAlphaFunc(GLFunc.GL_GREATER, 0);
+            GL.Enable(EnableCap.AlphaTest);
+            GL.AlphaFunc(AlphaFunction.Greater, 0);
 
         }
 
-        public void InitOpenGLContext()
+        private void InitOpenGLContext()
         {
+            // GLControl handles context creation internally
+            panelModel.MakeCurrent();
 
-            //DisableOpenGL(OGLContext);
-            panelModelDC = GetDC(panelModel.Handle);
-            OGLContext = CreateOGLContext(panelModelDC);
+            // Set context ID for GLRenderer (each GL context needs separate resources)
+            GLRenderer.SetCurrentContext("SkeletonEditor");
 
-            glEnable(GLCapability.GL_DEPTH_TEST);
-            glClearColor(0.4f, 0.4f, 0.65f, 0);
-            //glClearColor(0.20f, 0.20f, 0.28f, 0);
+            GL.Enable(EnableCap.DepthTest);
+            GL.ClearColor(0.4f, 0.4f, 0.65f, 0);
 
-            SetOGLContext(panelModelDC, OGLContext);
+            // Initialize modern renderer
+            GLRenderer.Initialize();
         }
         /////////////////////////////////////////////////////////////
 
@@ -214,7 +189,7 @@ namespace KimeraCS
         // Create the ToolTip and associate with the Form container.
         readonly ToolTip toolTip1 = new ToolTip();
 
-        public void DefineToolTips()
+        private void DefineToolTips()
         {
             // Set up the delays for the ToolTip.
             toolTip1.AutoPopDelay = 1000;
@@ -238,7 +213,7 @@ namespace KimeraCS
 
         /////////////////////////////////////////////////////////////
         // MAIN LOAD FORM
-        public void InitializeDBs()
+        private void InitializeDBs()
         {
             // Instantiate Field Database form
             switch (ReadCharFilterFile())
@@ -370,19 +345,10 @@ namespace KimeraCS
             this.SetStyle(ControlStyles.AllPaintingInWmPaint, true);
             this.SetStyle(ControlStyles.OptimizedDoubleBuffer, true);
 
-            // Let's detect the original DPI Scale Factor of the computer
-            Screen[] screenList = Screen.AllScreens;
-
-            foreach (Screen screen in screenList)
+            // Detect the DPI scale factor using managed APIs
+            using (Graphics g = this.CreateGraphics())
             {
-                DEVMODE dm = new DEVMODE()
-                {
-                    dmSize = (short)Marshal.SizeOf(typeof(DEVMODE)),
-                };
-
-                EnumDisplaySettings(screen.DeviceName, -1, ref dm);
-
-                dDPIScaleFactor = Math.Round(Decimal.Divide(dm.dmPelsWidth, screen.Bounds.Width), 2);
+                dDPIScaleFactor = Math.Round((decimal)(g.DpiX / 96.0), 2);
             }
 
 
@@ -396,8 +362,8 @@ namespace KimeraCS
 
             // Set Minimum Size (using the property sometimes changes auto in designer)
             // Init also Width/Height as per CFG values
-            this.MinimumSize = new Size(750, 688);
-            this.Size = new Size(isizeWindowWidth, isizeWindowHeight);
+            //this.MinimumSize = new Size(750, 688);
+            //this.Size = new Size(isizeWindowWidth, isizeWindowHeight);
 
             if (iwindowPosX == 0 && iwindowPosY == 0) this.CenterToScreen();
             else this.Location = new Point(iwindowPosX, iwindowPosY);
@@ -418,8 +384,6 @@ namespace KimeraCS
             hsbLightPosY.Minimum = -Lighting.LIGHT_STEPS;
             hsbLightPosZ.Maximum = Lighting.LIGHT_STEPS;
             hsbLightPosZ.Minimum = -Lighting.LIGHT_STEPS;
-
-            textureViewerDC = GetDC(pbTextureViewer.Handle);
 
             bLoaded = false;
 
@@ -451,10 +415,10 @@ namespace KimeraCS
             showNormalsToolStripMenuItem.ShortcutKeyDisplayString = "N";
 
             greenToolStripMenuItem.Checked = true;
-            iNormalsColor = 2;     // 1 - Red, 2 - Green, 3 - Blue
+            iNormalsColor = DEFAULT_NORMAL_COLOR;     // 1 - Red, 2 - Green, 3 - Blue
 
             oneftoolStripMenuItem.Checked = true;
-            fNormalsScale = 1.0f;
+            fNormalsScale = DEFAULT_NORMAL_SCALE;
 
 
             // Activate MouseWheel events for panelModel PictureBox;
@@ -471,9 +435,23 @@ namespace KimeraCS
         private void FrmSkeletonEditor_FormClosed(object sender, FormClosedEventArgs e)
         {
             DestroySkeleton();
-
-            DisableOpenGL(OGLContext);
+            // Shutdown modern renderer for this context
+            GLRenderer.Shutdown();
+            // GLControl handles its own cleanup
             btnPlayStopAnim.Checked = false;
+        }
+
+        private int DestroySkeleton()
+        {
+            int result = FF7Skeleton.DestroySkeleton();
+            if (result == 1)
+            {
+                // Clear PanelModel PictureBox
+                ClearPanel();
+                GL.Flush();
+                panelModel?.SwapBuffers();
+            }
+            return result;
         }
 
         private void FrmSkeletonEditor_KeyDown(object sender, KeyEventArgs e)
@@ -496,13 +474,13 @@ namespace KimeraCS
                 {
                     switch (modelType)
                     {
-                        case K_HRC_SKELETON:
+                        case ModelType.K_HRC_SKELETON:
                             if (fSkeleton.bones[SelectedBone].nResources > 0)
                                 SelectedBonePiece = 0;
                             break;
 
-                        case K_AA_SKELETON:
-                        case K_MAGIC_SKELETON:
+                        case ModelType.K_AA_SKELETON:
+                        case ModelType.K_MAGIC_SKELETON:
                             if (bSkeleton.nBones == SelectedBone)
                             {
                                 if (bSkeleton.nWeapons > 0 && cbWeapon.SelectedIndex > -1)
@@ -572,7 +550,7 @@ namespace KimeraCS
             }
         }
 
-        public void InitializeWinFormsDataControls()
+        private void InitializeWinFormsDataControls()
         {
             // Init vars
             ianimIndex = 0;
@@ -700,17 +678,17 @@ namespace KimeraCS
             //SetOGLSettings();
         }
 
-        public void EnableWinFormsDataControls()
+        private void EnableWinFormsDataControls()
         {
             int iWeaponIdx, iAnimIdx;
 
             // Visual controls
             switch (modelType)
             {
-                case K_P_FIELD_MODEL:
-                case K_P_BATTLE_MODEL:
-                case K_P_MAGIC_MODEL:
-                case K_3DS_MODEL:
+                case ModelType.K_P_FIELD_MODEL:
+                case ModelType.K_P_BATTLE_MODEL:
+                case ModelType.K_P_MAGIC_MODEL:
+                case ModelType.K_3DS_MODEL:
                     gbSelectedPieceFrame.Enabled = true;
 
                     // Menu Strip
@@ -720,7 +698,7 @@ namespace KimeraCS
                     oneftoolStripMenuItem.PerformClick();
                     break;
 
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     lblBoneSelector.Visible = true;
                     cbBoneSelector.Visible = true;
 
@@ -777,7 +755,7 @@ namespace KimeraCS
                     oneftoolStripMenuItem.PerformClick();
                     break;
 
-                case K_AA_SKELETON:
+                case ModelType.K_AA_SKELETON:
                     lblBoneSelector.Visible = true;
                     cbBoneSelector.Visible = true;
 
@@ -877,7 +855,7 @@ namespace KimeraCS
                     statisticsToolStripMenuItem.Enabled = true;
                     break;
 
-                case K_MAGIC_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     lblBoneSelector.Visible = true;
                     cbBoneSelector.Visible = true;
 
@@ -972,14 +950,14 @@ namespace KimeraCS
             WriteCFGFile();
         }
 
-        public void TextureViewer_Paint(object sender, PaintEventArgs e)
+        private void TextureViewer_Paint(object sender, PaintEventArgs e)
         {
             if (cbTextureSelect.SelectedIndex > -1)
             {
 
                 switch (modelType)
                 {
-                    case K_HRC_SKELETON:
+                    case ModelType.K_HRC_SKELETON:
                         if (fSkeleton.bones[SelectedBone].fRSDResources[SelectedBonePiece].textures[cbTextureSelect.SelectedIndex].width == 0 ||
                             fSkeleton.bones[SelectedBone].fRSDResources[SelectedBonePiece].textures[cbTextureSelect.SelectedIndex].height == 0)
                             return;
@@ -1001,14 +979,14 @@ namespace KimeraCS
                                     FitBitmapToPictureBox(pbTextureViewer,
                                          fSkeleton.bones[SelectedBone].fRSDResources[SelectedBonePiece].textures[cbTextureSelect.SelectedIndex].width,
                                          fSkeleton.bones[SelectedBone].fRSDResources[SelectedBonePiece].textures[cbTextureSelect.SelectedIndex].height,
-                                         fSkeleton.bones[SelectedBone].fRSDResources[SelectedBonePiece].textures[cbTextureSelect.SelectedIndex].HBMP);
+                                         fSkeleton.bones[SelectedBone].fRSDResources[SelectedBonePiece].textures[cbTextureSelect.SelectedIndex].bitmap);
 
                             }
                         }
                         break;
 
-                    case K_AA_SKELETON:
-                    case K_MAGIC_SKELETON:
+                    case ModelType.K_AA_SKELETON:
+                    case ModelType.K_MAGIC_SKELETON:
                         if (bSkeleton.textures[cbTextureSelect.SelectedIndex].texID != 0xFFFFFFFF)
                         {
                             //chkColorKeyFlag.Enabled = true;
@@ -1021,7 +999,7 @@ namespace KimeraCS
                                 FitBitmapToPictureBox(pbTextureViewer,
                                                       bSkeleton.textures[cbTextureSelect.SelectedIndex].width,
                                                       bSkeleton.textures[cbTextureSelect.SelectedIndex].height,
-                                                      bSkeleton.textures[cbTextureSelect.SelectedIndex].HBMP);
+                                                      bSkeleton.textures[cbTextureSelect.SelectedIndex].bitmap);
                         }
 
                         break;
@@ -1042,31 +1020,29 @@ namespace KimeraCS
 
         public void PanelModel_Paint(object sender, PaintEventArgs e)
         {
-
             if (bLoaded)
             {
-                if (GetOGLContext() != OGLContext)
-                    SetOGLContext(panelModelDC, OGLContext);
+                panelModel.MakeCurrent();
+                GLRenderer.SetCurrentContext("SkeletonEditor");
 
                 SetOGLSettings();
 
-                glViewport(0, 0, panelModel.ClientRectangle.Width,
+                GL.Viewport(0, 0, panelModel.ClientRectangle.Width,
                                  panelModel.ClientRectangle.Height);
                 ClearPanel();
-                //SetDefaultOGLRenderState();
 
-                DrawSkeletonModel(bDListsEnable);
+                DrawSkeletonModel();
 
-                if (bShowAxesSkeletonWindow) DrawAxes(panelModel, tbCurrentFrameScroll.Value);
+                if (bShowAxesSkeletonWindow) DrawAxes(panelModel, tbCurrentFrameScroll.Value,
+                                                      ianimIndex);
 
-                glFlush();
-                SwapBuffers(panelModelDC);
-
+                GL.Flush();
+                panelModel.SwapBuffers();
             }
         }
 
         // BACKUP
-        //public void PanelModel_Paint(object sender, PaintEventArgs e)
+        //private void PanelModel_Paint(object sender, PaintEventArgs e)
         //{
         //    if (bLoaded)
         //    {
@@ -1096,7 +1072,7 @@ namespace KimeraCS
         //    }
         //}
 
-        public void PostLoadModelPreparations(ref Point3D p_min, ref Point3D p_max)
+        public void PostLoadModelPreparations(ref Vector3 p_min, ref Vector3 p_max)
         {
             // Fill combobox with list of bones
             FillBoneSelector(cbBoneSelector);
@@ -1112,15 +1088,15 @@ namespace KimeraCS
             DIST = -2 * ComputeSceneRadius(p_min, p_max);
             selectBoneForWeaponAttachmentQ = false;
 
-            glClearDepth(1.0f);
-            glDepthFunc(GLFunc.GL_LEQUAL);
-            glEnable(GLCapability.GL_DEPTH_TEST);
-            glEnable(GLCapability.GL_BLEND);
-            glEnable(GLCapability.GL_ALPHA_TEST);
-            glBlendFunc(GLBlendFuncFactor.GL_SRC_ALPHA, GLBlendFuncFactor.GL_ONE_MINUS_SRC_ALPHA);
-            glAlphaFunc(GLFunc.GL_GREATER, 0);
-            glCullFace(GLFace.GL_FRONT);
-            glEnable(GLCapability.GL_CULL_FACE);
+            GL.ClearDepth(1.0f);
+            GL.DepthFunc(DepthFunction.Lequal);
+            GL.Enable(EnableCap.DepthTest);
+            GL.Enable(EnableCap.Blend);
+            GL.Enable(EnableCap.AlphaTest);
+            GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+            GL.AlphaFunc(AlphaFunction.Greater, 0);
+            GL.CullFace(TriangleFace.Front);
+            GL.Enable(EnableCap.CullFace);
         }
 
         private void CheckBDListEnable_CheckedChanged(object sender, EventArgs e)
@@ -1144,7 +1120,7 @@ namespace KimeraCS
                     {
                         gbSelectedBoneFrame.Enabled = true;
 
-                        if (modelType == K_HRC_SKELETON)
+                        if (modelType == ModelType.K_HRC_SKELETON)
                             editJointToolStripMenuItem.Enabled = true;
                     }
                 }
@@ -1162,13 +1138,13 @@ namespace KimeraCS
             }
         }
 
-        public static void FillBoneSelector(ComboBox cbIn)
+        private static void FillBoneSelector(ComboBox cbIn)
         {
             int iBoneIdx;
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     for (iBoneIdx = 0; iBoneIdx < fSkeleton.bones.Count; iBoneIdx++)
                     {
                         cbIn.Items.Add(fSkeleton.bones[iBoneIdx].joint_i + "-" + fSkeleton.bones[iBoneIdx].joint_f);
@@ -1177,7 +1153,7 @@ namespace KimeraCS
                     cbIn.Enabled = true;
                     break;
 
-                case K_AA_SKELETON:
+                case ModelType.K_AA_SKELETON:
                     for (iBoneIdx = 0; iBoneIdx < bSkeleton.nBones; iBoneIdx++)
                     {
                         if (bSkeleton.bones[iBoneIdx].hasModel == 1)
@@ -1191,7 +1167,7 @@ namespace KimeraCS
                     cbIn.Enabled = true;
                     break;
 
-                case K_MAGIC_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     for (iBoneIdx = 0; iBoneIdx < bSkeleton.nBones; iBoneIdx++)
                     {
                         cbIn.Items.Add("Joint" + bSkeleton.bones[iBoneIdx].parentBone.ToString() + "- Joint" + iBoneIdx.ToString());
@@ -1214,7 +1190,7 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     nUDResizeBoneX.Value = (decimal)fSkeleton.bones[SelectedBone].resizeX * 100;
                     nUDResizeBoneY.Value = (decimal)fSkeleton.bones[SelectedBone].resizeY * 100;
                     nUDResizeBoneZ.Value = (decimal)fSkeleton.bones[SelectedBone].resizeZ * 100;
@@ -1225,8 +1201,8 @@ namespace KimeraCS
                     SetFrameEditorFields();
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     if (bSkeleton.IsBattleLocation)
                     {
                         nUDResizeBoneX.Value = (decimal)bSkeleton.bones[SelectedBone].resizeX * 100;
@@ -1280,7 +1256,7 @@ namespace KimeraCS
 
         public void SetFrameEditorFields()
         {
-            if (modelType < 3 || modelType > 5) return;
+            if ((int)modelType < 3 || (int)modelType > 5) return;
 
             if (btnPlayStopAnim.Checked)
             {
@@ -1300,7 +1276,7 @@ namespace KimeraCS
                     {
                         switch (modelType)
                         {
-                            case K_HRC_SKELETON:
+                            case ModelType.K_HRC_SKELETON:
                                 nUDXAnimationFramePart.Value = (decimal)fAnimation.frames[tbCurrentFrameScroll.Value].rotations[SelectedBone].alpha;
                                 nUDYAnimationFramePart.Value = (decimal)fAnimation.frames[tbCurrentFrameScroll.Value].rotations[SelectedBone].beta;
                                 nUDZAnimationFramePart.Value = (decimal)fAnimation.frames[tbCurrentFrameScroll.Value].rotations[SelectedBone].gamma;
@@ -1315,8 +1291,8 @@ namespace KimeraCS
                                 //End With
                                 break;
 
-                            case K_AA_SKELETON:
-                            case K_MAGIC_SKELETON:
+                            case ModelType.K_AA_SKELETON:
+                            case ModelType.K_MAGIC_SKELETON:
                                 if (SelectedBone == bSkeleton.nBones)
                                 {
                                     nUDXAnimationFramePart.Value = (decimal)bAnimationsPack.WeaponAnimations[ianimIndex].frames[tbCurrentFrameScroll.Value].bones[0].alpha;
@@ -1373,7 +1349,7 @@ namespace KimeraCS
                 case K_FRAME_ROOT_ROTATION:
                     switch (modelType)
                     {
-                        case K_HRC_SKELETON:
+                        case ModelType.K_HRC_SKELETON:
                             nUDXAnimationFramePart.Value = (decimal)fAnimation.frames[tbCurrentFrameScroll.Value].rootRotationAlpha;
                             nUDYAnimationFramePart.Value = (decimal)fAnimation.frames[tbCurrentFrameScroll.Value].rootRotationBeta;
                             nUDZAnimationFramePart.Value = (decimal)fAnimation.frames[tbCurrentFrameScroll.Value].rootRotationGamma;
@@ -1388,8 +1364,8 @@ namespace KimeraCS
                             //End With
                             break;
 
-                        case K_AA_SKELETON:
-                        case K_MAGIC_SKELETON:
+                        case ModelType.K_AA_SKELETON:
+                        case ModelType.K_MAGIC_SKELETON:
                             nUDXAnimationFramePart.Value = (decimal)bAnimationsPack.SkeletonAnimations[ianimIndex].frames[tbCurrentFrameScroll.Value].bones[0].alpha;
                             nUDYAnimationFramePart.Value = (decimal)bAnimationsPack.SkeletonAnimations[ianimIndex].frames[tbCurrentFrameScroll.Value].bones[0].beta;
                             nUDZAnimationFramePart.Value = (decimal)bAnimationsPack.SkeletonAnimations[ianimIndex].frames[tbCurrentFrameScroll.Value].bones[0].gamma;
@@ -1410,7 +1386,7 @@ namespace KimeraCS
                 case K_FRAME_ROOT_TRANSLATION:
                     switch (modelType)
                     {
-                        case K_HRC_SKELETON:
+                        case ModelType.K_HRC_SKELETON:
                             nUDXAnimationFramePart.Value = (decimal)fAnimation.frames[tbCurrentFrameScroll.Value].rootTranslationX;
                             nUDYAnimationFramePart.Value = (decimal)fAnimation.frames[tbCurrentFrameScroll.Value].rootTranslationY;
                             nUDZAnimationFramePart.Value = (decimal)fAnimation.frames[tbCurrentFrameScroll.Value].rootTranslationZ;
@@ -1425,8 +1401,8 @@ namespace KimeraCS
                             //End With
                             break;
 
-                        case K_AA_SKELETON:
-                        case K_MAGIC_SKELETON:
+                        case ModelType.K_AA_SKELETON:
+                        case ModelType.K_MAGIC_SKELETON:
                             if (SelectedBone == bSkeleton.nBones)
                             {
                                 nUDXAnimationFramePart.Value = bAnimationsPack.WeaponAnimations[ianimIndex].frames[tbCurrentFrameScroll.Value].startX;
@@ -1476,8 +1452,8 @@ namespace KimeraCS
             int iBoneIdx, iPolyIdx;
             bool bWindowPEOpened;
 
-            Point3D p_min = new Point3D();
-            Point3D p_max = new Point3D();
+            Vector3 p_min = new Vector3();
+            Vector3 p_max = new Vector3();
 
             BattleFrame wpFrame;
 
@@ -1485,18 +1461,19 @@ namespace KimeraCS
 
             if (bLoaded)
             {
-                // We will block the MouseDown if FrmPEditor is enabled and 
+                // Ensure GL context is current and viewport is set for picking
+                panelModel.MakeCurrent();
+                GLRenderer.SetCurrentContext("SkeletonEditor");
+                GL.Viewport(0, 0, panelModel.ClientRectangle.Width, panelModel.ClientRectangle.Height);
+
+                // We will block the MouseDown if FrmPEditor is enabled and
                 // the user clicked in "empty" place
                 if (FindWindowOpened("FrmPEditor")) bWindowPEOpened = true;
                 else bWindowPEOpened = false;
 
-                //glClearColor(0.4f, 0.4f, 0.65f, 0);
-                //glViewport(0, 0, panelModel.ClientRectangle.Width, panelModel.ClientRectangle.Height);
-                //glClear(GLBufferMask.GL_COLOR_BUFFER_BIT | GLBufferMask.GL_DEPTH_BUFFER_BIT);
-
                 switch (modelType)
                 {
-                    case K_HRC_SKELETON:
+                    case ModelType.K_HRC_SKELETON:
                         ComputeFieldBoundingBox(fSkeleton, fAnimation.frames[tbCurrentFrameScroll.Value],
                                                 ref p_min, ref p_max);
 
@@ -1538,8 +1515,8 @@ namespace KimeraCS
                         SetTextureEditorFields();
                         break;
 
-                    case K_AA_SKELETON:
-                    case K_MAGIC_SKELETON:
+                    case ModelType.K_AA_SKELETON:
+                    case ModelType.K_MAGIC_SKELETON:
                         wpFrame = new BattleFrame();
 
                         ComputeBattleBoundingBox(bSkeleton, bAnimationsPack.SkeletonAnimations[ianimIndex].frames[tbCurrentFrameScroll.Value],
@@ -1628,11 +1605,11 @@ namespace KimeraCS
         {
             if (pbMouseIsDown)
             {
-                Point3D p_min = new Point3D();
-                Point3D p_max = new Point3D();
+                Vector3 p_min = new Vector3();
+                Vector3 p_max = new Vector3();
 
-                Point3D p_temp;
-                Point3D p_temp2;
+                Vector3 p_temp;
+                Vector3 p_temp2;
 
                 float aux_alpha, aux_y, aux_dist;
                 bool wasValidQ;
@@ -1677,22 +1654,22 @@ namespace KimeraCS
 
                             switch (modelType)
                             {
-                                case K_P_FIELD_MODEL:
-                                case K_P_BATTLE_MODEL:
-                                case K_P_MAGIC_MODEL:
-                                case K_3DS_MODEL:
+                                case ModelType.K_P_FIELD_MODEL:
+                                case ModelType.K_P_BATTLE_MODEL:
+                                case ModelType.K_P_MAGIC_MODEL:
+                                case ModelType.K_3DS_MODEL:
                                     SetCameraPModel(fPModel, 0, 0, (float)DIST, 0, 0, 0, 1, 1, 1);
                                     break;
 
-                                case K_HRC_SKELETON:
+                                case ModelType.K_HRC_SKELETON:
                                     ComputeFieldBoundingBox(fSkeleton, fAnimation.frames[tbCurrentFrameScroll.Value],
                                                             ref p_min, ref p_max);
 
                                     SetCameraAroundModel(ref p_min, ref p_max, 0, 0, (float)DIST, 0, 0, 0, 1, 1, 1);
                                     break;
 
-                                case K_AA_SKELETON:
-                                case K_MAGIC_SKELETON:
+                                case ModelType.K_AA_SKELETON:
+                                case ModelType.K_MAGIC_SKELETON:
                                     ComputeBattleBoundingBox(bSkeleton,
                                                              bAnimationsPack.SkeletonAnimations[ianimIndex].frames[tbCurrentFrameScroll.Value],
                                                              ref p_min, ref p_max);
@@ -1703,23 +1680,23 @@ namespace KimeraCS
 
                             aux_y = panY;
 
-                            p_temp2 = new Point3D();
-                            p_temp = new Point3D(e.X, e.Y, GetDepthZ(p_temp2));
+                            p_temp2 = new Vector3();
+                            p_temp = new Vector3(e.X, e.Y, GetDepthZ(p_temp2));
 
                             p_temp = GetUnProjectedCoords(p_temp);
 
-                            panX += p_temp.x;
-                            panY += p_temp.y;
-                            panZ += p_temp.z;
+                            panX += p_temp.X;
+                            panY += p_temp.Y;
+                            panZ += p_temp.Z;
 
-                            p_temp.x = x_last;
-                            p_temp.y = y_last;
-                            p_temp.z = GetDepthZ(p_temp2);
+                            p_temp.X = x_last;
+                            p_temp.Y = y_last;
+                            p_temp.Z = GetDepthZ(p_temp2);
                             p_temp = GetUnProjectedCoords(p_temp);
 
-                            panX -= p_temp.x;
-                            panY -= p_temp.y;
-                            panZ -= p_temp.z;
+                            panX -= p_temp.X;
+                            panY -= p_temp.Y;
+                            panZ -= p_temp.Z;
 
                             SetCameraModelView(panX, panY, (float)(panZ + DIST), (float)alpha, (float)beta, (float)gamma, 1, 1, 1);
 
@@ -1737,10 +1714,10 @@ namespace KimeraCS
             }
         }
 
-        public void PanelModel_MouseWheel(object sender, MouseEventArgs e)
+        private void PanelModel_MouseWheel(object sender, MouseEventArgs e)
         {
-            Point3D p_temp;
-            Point3D p_temp2;
+            Vector3 p_temp;
+            Vector3 p_temp2;
 
             float aux_y;
             float tmpDIST;
@@ -1770,23 +1747,23 @@ namespace KimeraCS
 
                 aux_y = panY;
 
-                p_temp2 = new Point3D();
-                p_temp = new Point3D(x_last, y_last, GetDepthZ(p_temp2));
+                p_temp2 = new Vector3();
+                p_temp = new Vector3(x_last, y_last, GetDepthZ(p_temp2));
 
                 p_temp = GetUnProjectedCoords(p_temp);
 
-                panX += p_temp.x;
-                panY += p_temp.y;
-                panZ += p_temp.z;
+                panX += p_temp.X;
+                panY += p_temp.Y;
+                panZ += p_temp.Z;
 
-                p_temp.x = x_last;
-                p_temp.y = y_last;
-                p_temp.z = GetDepthZ(p_temp2);
+                p_temp.X = x_last;
+                p_temp.Y = y_last;
+                p_temp.Z = GetDepthZ(p_temp2);
                 p_temp = GetUnProjectedCoords(p_temp);
 
-                panX -= p_temp.x;
-                panY -= p_temp.y;
-                panZ -= p_temp.z;
+                panX -= p_temp.X;
+                panY -= p_temp.Y;
+                panZ -= p_temp.Z;
 
                 SetCameraModelView(panX, panY, (float)(panZ + DIST), (float)alpha, (float)beta, (float)gamma, 1, 1, 1);
 
@@ -1806,7 +1783,8 @@ namespace KimeraCS
                 // This checks avoids a crash when we "unselect" or "click in
                 // any place outside the model" in skeleton main window.
                 // So, we restore to SelectedBone and SelectedBonePiece its values.
-                if (modelType == K_HRC_SKELETON || modelType == K_AA_SKELETON || modelType == K_MAGIC_SKELETON)
+                if (modelType == ModelType.K_HRC_SKELETON || modelType == ModelType.K_AA_SKELETON ||
+                    modelType == ModelType.K_MAGIC_SKELETON)
                 {
                     if (SelectedBone == -1 || SelectedBonePiece == -1)
                     {
@@ -1829,13 +1807,13 @@ namespace KimeraCS
 
                 switch (modelType)
                 {
-                    case K_HRC_SKELETON:
+                    case ModelType.K_HRC_SKELETON:
                         if (SelectedBone > -1 && SelectedBonePiece > -1)
                             tmpPModel = fSkeleton.bones[SelectedBone].fRSDResources[SelectedBonePiece].Model;
                         break;
 
-                    case K_AA_SKELETON:
-                    case K_MAGIC_SKELETON:
+                    case ModelType.K_AA_SKELETON:
+                    case ModelType.K_MAGIC_SKELETON:
                         if (SelectedBone > -1 && SelectedBonePiece > -1)
                         {
                             if (SelectedBone == bSkeleton.nBones)
@@ -1846,10 +1824,10 @@ namespace KimeraCS
 
                         break;
 
-                    case K_P_BATTLE_MODEL:
-                    case K_P_FIELD_MODEL:
-                    case K_P_MAGIC_MODEL:
-                    case K_3DS_MODEL:
+                    case ModelType.K_P_BATTLE_MODEL:
+                    case ModelType.K_P_FIELD_MODEL:
+                    case ModelType.K_P_MAGIC_MODEL:
+                    case ModelType.K_3DS_MODEL:
                         tmpPModel = fPModel;
                         break;
                 }
@@ -1897,7 +1875,8 @@ namespace KimeraCS
 
         private void ResetCameraToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            ResetCamera(ref alpha, ref beta, ref gamma, ref panX, ref panY, ref panZ, ref DIST);
+            ResetCamera(ref alpha, ref beta, ref gamma, ref panX, ref panY, ref panZ, ref DIST,
+                        ianimIndex, iCurrentFrameScroll);
 
             PanelModel_Paint(null, null);
             TextureViewer_Paint(null, null);
@@ -1936,8 +1915,8 @@ namespace KimeraCS
         private void LoadFieldSkeletonToolStripMenuItem_Click(object sender, EventArgs e)
         {
             int iLoadResult;
-            Point3D p_min = new Point3D();
-            Point3D p_max = new Point3D();
+            Vector3 p_min = new Vector3();
+            Vector3 p_max = new Vector3();
 
             // Check if changes has been commited in PEditor
             if (CheckChangesCommittedPEditor()) return;
@@ -1972,7 +1951,7 @@ namespace KimeraCS
                         InitializeWinFormsDataControls();
 
                         // Load Field Skeleton
-                        iLoadResult = LoadSkeleton(openFile.FileName, true);
+                        iLoadResult = UserPrompts.LoadGenericSkeleton(openFile.FileName, true);
 
                         if (iLoadResult == -2)
                         {
@@ -1996,6 +1975,7 @@ namespace KimeraCS
                         }
 
                         // Set Global Paths
+                        strGlobalFieldSkeletonFileName = openFile.FileName;
                         strGlobalFieldSkeletonName = Path.GetFileName(openFile.FileName).ToUpper();
                         strGlobalPathFieldSkeletonFolder = Path.GetDirectoryName(openFile.FileName);
                         strGlobalPathFieldAnimationFolder = Path.GetDirectoryName(openFile.FileName);
@@ -2033,8 +2013,8 @@ namespace KimeraCS
         private void LoadBattleMagicSkeletonToolStripMenuItem_Click(object sender, EventArgs e)
         {
             int iLoadResult; //, animIndex;
-            Point3D p_min = new Point3D();
-            Point3D p_max = new Point3D();
+            Vector3 p_min = new Vector3();
+            Vector3 p_max = new Vector3();
 
             // Check if changes has been commited in PEditor
             if (CheckChangesCommittedPEditor()) return;
@@ -2051,7 +2031,7 @@ namespace KimeraCS
             if (strGlobalPathBattleSkeletonFolder != "")
                 openFile.InitialDirectory = strGlobalPathBattleSkeletonFolder;
 
-            if (modelType == K_MAGIC_SKELETON)
+            if (modelType == ModelType.K_MAGIC_SKELETON)
                 if (strGlobalPathMagicSkeletonFolder != "")
                     openFile.InitialDirectory = strGlobalPathMagicSkeletonFolder;
 
@@ -2069,7 +2049,7 @@ namespace KimeraCS
                         InitializeWinFormsDataControls();
 
                         // Load Field Skeleton
-                        iLoadResult = LoadSkeleton(openFile.FileName, true);
+                        iLoadResult = UserPrompts.LoadGenericSkeleton(openFile.FileName, true);
 
                         if (iLoadResult == -2)
                         {
@@ -2088,17 +2068,18 @@ namespace KimeraCS
                         if (iLoadResult == 0)
                         {
                             MessageBox.Show("The file " + Path.GetFileName(openFile.FileName).ToUpper() +
-                                            " has not any known Battle Skeleton format.",
+                                            " has an unknown Battle Skeleton format.",
                                             "Warning");
                             return;
                         }
 
                         // Set Global Paths
-                        if (modelType == K_AA_SKELETON)
+                        if (modelType == ModelType.K_AA_SKELETON)
                         {
                             strGlobalPathBattleSkeletonFolder = Path.GetDirectoryName(openFile.FileName);
                             strGlobalPathBattleAnimationFolder = strGlobalPathBattleSkeletonFolder;
 
+                            strGlobalBattleSkeletonFileName = openFile.FileName;
                             strGlobalBattleSkeletonName = Path.GetFileName(openFile.FileName).ToUpper();
                         }
                         else
@@ -2106,6 +2087,7 @@ namespace KimeraCS
                             strGlobalPathMagicSkeletonFolder = Path.GetDirectoryName(openFile.FileName);
                             strGlobalPathMagicAnimationFolder = strGlobalPathMagicSkeletonFolder;
 
+                            strGlobalMagicSkeletonFileName = openFile.FileName;
                             strGlobalMagicSkeletonName = Path.GetFileName(openFile.FileName).ToUpper();
                         }
 
@@ -2145,8 +2127,8 @@ namespace KimeraCS
 
         private void LoadRSDResourceToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            Point3D p_min = new Point3D();
-            Point3D p_max = new Point3D();
+            Vector3 p_min = new Vector3();
+            Vector3 p_max = new Vector3();
 
             // Check if changes has been commited in PEditor
             if (CheckChangesCommittedPEditor()) return;
@@ -2202,8 +2184,8 @@ namespace KimeraCS
 
                         // Load the RSD Resource
                         // We need to prepare some type of "FAKE" or RSD only fSkeleton
-                        LoadRSDResourceModel(strGlobalPathRSDResourceFolder,
-                                             Path.GetFileNameWithoutExtension(strGlobalRSDResourceName));
+                        UserPrompts.FieldRSDLoader(strGlobalPathRSDResourceFolder,
+                                                    Path.GetFileNameWithoutExtension(strGlobalRSDResourceName));
 
                         // Enable/Make Visible Win Forms Data controls
                         EnableWinFormsDataControls();
@@ -2238,8 +2220,8 @@ namespace KimeraCS
 
         private void LoadPModelToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            Point3D p_min = new Point3D();
-            Point3D p_max = new Point3D();
+            Vector3 p_min = new Vector3();
+            Vector3 p_max = new Vector3();
 
             // Check if changes has been commited in PEditor
             if (CheckChangesCommittedPEditor()) return;
@@ -2297,7 +2279,7 @@ namespace KimeraCS
                             strGlobalPModelName = Path.GetFileName(openFile.FileName).ToUpper();
 
                             fPModel = new PModel();
-                            LoadPModel(ref fPModel, strGlobalPathPModelFolder,
+                            UserPrompts.PModelLoader(ref fPModel, strGlobalPathPModelFolder,
                                        Path.GetFileName(strGlobalPModelName),
                                        true);
                         }
@@ -2340,8 +2322,8 @@ namespace KimeraCS
 
         private void Load3DSToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            Point3D p_min = new Point3D();
-            Point3D p_max = new Point3D();
+            Vector3 p_min = new Vector3();
+            Vector3 p_max = new Vector3();
 
             // Check if changes has been commited in PEditor
             if (CheckChangesCommittedPEditor()) return;
@@ -2406,7 +2388,7 @@ namespace KimeraCS
 
                         if (fPModel.Header.numVerts > 0)
                         {
-                            modelType = K_3DS_MODEL;
+                            modelType = ModelType.K_3DS_MODEL;
 
                             // Enable/Make Visible Win Forms Data controls
                             EnableWinFormsDataControls();
@@ -2439,8 +2421,8 @@ namespace KimeraCS
 
         private void LoadTMDToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            Point3D p_min = new Point3D();
-            Point3D p_max = new Point3D();
+            Vector3 p_min = new Vector3();
+            Vector3 p_max = new Vector3();
 
             // Check if changes has been commited in PEditor
             if (CheckChangesCommittedPEditor()) return;
@@ -2580,7 +2562,7 @@ namespace KimeraCS
                     // for any case
                     switch (modelType)
                     {
-                        case K_HRC_SKELETON:
+                        case ModelType.K_HRC_SKELETON:
                             if (IsRSDResource)
                             {
                                 modelTypeStr = "RSD Resource";
@@ -2602,7 +2584,7 @@ namespace KimeraCS
 
                             break;
 
-                        case K_AA_SKELETON:
+                        case ModelType.K_AA_SKELETON:
                             modelTypeStr = "Battle Skeleton";
 
                             if (strGlobalPathSaveAsSkeletonFolder == "")
@@ -2612,7 +2594,7 @@ namespace KimeraCS
 
                             break;
 
-                        case K_MAGIC_SKELETON:
+                        case ModelType.K_MAGIC_SKELETON:
                             modelTypeStr = "Magic Skeleton";
 
                             if (strGlobalPathSaveAsSkeletonFolder == "")
@@ -2628,12 +2610,17 @@ namespace KimeraCS
                     if (IsRSDResource)
                     {
                         // We save the RSD Resource.
-                        iSaveResult = WriteFullRSDResource(fSkeleton.bones[0], saveFileName);
+                        iSaveResult = WriteFullRSDResource(fSkeleton.bones[0], saveFileName, strGlobalPathSaveSkeletonFolder);
                     }
                     else
                     {
                         // We save the Skeleton.
-                        iSaveResult = WriteSkeleton(saveFileName);
+                        bool mergeBones = false;
+                        if (modelType == ModelType.K_HRC_SKELETON)
+                        {
+                            mergeBones = (MessageBox.Show("Merge multi PModels bones in a single file?", "Confirmation", MessageBoxButtons.YesNo) == DialogResult.Yes);
+                        }
+                        iSaveResult = WriteSkeleton(saveFileName, mergeBones);
                     }
 
                     if (iSaveResult == 1)
@@ -2677,7 +2664,7 @@ namespace KimeraCS
             // Check Initial Directory
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     if (IsRSDResource)
                     {
                         saveFile.Title = "Save RSD Resource As...";
@@ -2703,7 +2690,7 @@ namespace KimeraCS
 
                     break;
 
-                case K_AA_SKELETON:
+                case ModelType.K_AA_SKELETON:
                     saveFile.Title = "Save Battle Skeleton As...";
                     saveFile.Filter = "Battle Skeleton|*AA|All files|*.*";
 
@@ -2715,7 +2702,7 @@ namespace KimeraCS
 
                     break;
 
-                case K_MAGIC_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     saveFile.Title = "Save Magic Skeleton As...";
                     saveFile.Filter = "Magic Skeleton|*.D|All files|*.*";
 
@@ -2727,17 +2714,17 @@ namespace KimeraCS
 
                     break;
 
-                case K_P_FIELD_MODEL:
-                case K_P_BATTLE_MODEL:
-                case K_P_MAGIC_MODEL:
-                case K_3DS_MODEL:
+                case ModelType.K_P_FIELD_MODEL:
+                case ModelType.K_P_BATTLE_MODEL:
+                case ModelType.K_P_MAGIC_MODEL:
+                case ModelType.K_3DS_MODEL:
                     saveFile.Title = "Save Model As...";
                     saveFile.Filter = "Field Model|*.P|Battle Model|*.*|Magic Model|*.P??|All files|*.*";
 
                     if (strGlobalPathSaveModelFolder == "")
                         strGlobalPathSaveModelFolder = strGlobalPathPModelFolder;
 
-                    if (modelType == K_3DS_MODEL) saveFile.FileName =
+                    if (modelType == ModelType.K_3DS_MODEL) saveFile.FileName =
                                 Path.GetFileNameWithoutExtension(strGlobal3DSModelName).ToUpper();
                     else saveFile.FileName = strGlobalPModelName.ToUpper();
 
@@ -2763,9 +2750,9 @@ namespace KimeraCS
 
                         switch (modelType)
                         {
-                            case K_HRC_SKELETON:
-                            case K_AA_SKELETON:
-                            case K_MAGIC_SKELETON:
+                            case ModelType.K_HRC_SKELETON:
+                            case ModelType.K_AA_SKELETON:
+                            case ModelType.K_MAGIC_SKELETON:
                                 // Prepare Path
                                 strGlobalPathSaveSkeletonFolder = Path.GetDirectoryName(saveFile.FileName);
                                 saveFile.FileName = strGlobalPathSaveSkeletonFolder + "\\" + Path.GetFileName(saveFile.FileName).ToUpper();
@@ -2775,12 +2762,17 @@ namespace KimeraCS
                                 if (IsRSDResource)
                                 {
                                     // We save the RSD Resource.
-                                    iSaveResult = WriteFullRSDResource(fSkeleton.bones[0], saveFile.FileName);
+                                    iSaveResult = WriteFullRSDResource(fSkeleton.bones[0], saveFile.FileName, strGlobalPathSaveSkeletonFolder);
                                 }
                                 else
                                 {
                                     // We save the Skeleton.
-                                    iSaveResult = WriteSkeleton(saveFile.FileName);
+                                    bool mergeBones = false;
+                                    if (modelType == ModelType.K_HRC_SKELETON)
+                                    {
+                                        mergeBones = (MessageBox.Show("Merge multi PModels bones in a single file?", "Confirmation", MessageBoxButtons.YesNo) == DialogResult.Yes);
+                                    }
+                                    iSaveResult = WriteSkeleton(saveFile.FileName, mergeBones);
                                 }
 
                                 if (iSaveResult == 1)
@@ -2796,10 +2788,10 @@ namespace KimeraCS
                                 }
                                 break;
 
-                            case K_P_FIELD_MODEL:
-                            case K_P_BATTLE_MODEL:
-                            case K_P_MAGIC_MODEL:
-                            case K_3DS_MODEL:
+                            case ModelType.K_P_FIELD_MODEL:
+                            case ModelType.K_P_BATTLE_MODEL:
+                            case ModelType.K_P_MAGIC_MODEL:
+                            case ModelType.K_3DS_MODEL:
                                 // Prepare Path
                                 strGlobalPathSaveModelFolder = Path.GetDirectoryName(saveFile.FileName);
                                 saveFile.FileName = strGlobalPathSaveModelFolder + "\\" + Path.GetFileName(saveFile.FileName).ToUpper();
@@ -2878,6 +2870,7 @@ namespace KimeraCS
                         // Load the Field Animation
                         tmpfAnimation = fAnimation;
                         fAnimation = new FieldAnimation(fSkeleton, openFile.FileName.ToUpper(), true);
+                        strGlobalFieldAnimationName = fAnimation.strFieldAnimationFile;
 
                         // Let's stop the Animation
                         btnPlayStopAnim.Checked = false;
@@ -2920,7 +2913,7 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_AA_SKELETON:
+                case ModelType.K_AA_SKELETON:
                     // We will check if the model loaded can have Limit Breaks.
                     openFile.Filter = "Battle/Limit Animation|*DA;";
 
@@ -2937,7 +2930,7 @@ namespace KimeraCS
                     openFile.Filter += "|All files|*.*";
                     break;
 
-                case K_MAGIC_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     openFile.Filter = "Magic Animation|*.A00|All files|*.*";
                     break;
             }
@@ -2947,7 +2940,7 @@ namespace KimeraCS
             // Check Initial Directory
             if (strGlobalPathBattleAnimationFolder != null)
             {
-                if (modelType == K_AA_SKELETON)
+                if (modelType == ModelType.K_AA_SKELETON)
                 {
                     openFile.InitialDirectory = strGlobalPathBattleAnimationFolder;
                     openFile.FileName = strGlobalBattleAnimationName;
@@ -2983,7 +2976,7 @@ namespace KimeraCS
                         bAnimationsPack = new BattleAnimationsPack(bSkeleton, openFile.FileName.ToUpper());
 
                         // Set Global Paths
-                        if (modelType == K_AA_SKELETON)
+                        if (modelType == ModelType.K_AA_SKELETON)
                         {
                             strGlobalBattleAnimationName = Path.GetFileName(openFile.FileName).ToUpper();
                             strGlobalPathBattleAnimationFolder = Path.GetDirectoryName(openFile.FileName);
@@ -3000,7 +2993,7 @@ namespace KimeraCS
                         btnPlayStopAnim.Checked = false;
 
                         // Let's initialize some things like Battle Animations ComboBox
-                        if (modelType == K_MAGIC_SKELETON) lblBattleAnimation.Text = "Magic Animation:";
+                        if (modelType == ModelType.K_MAGIC_SKELETON) lblBattleAnimation.Text = "Magic Animation:";
                         else if (bAnimationsPack.IsLimit) lblBattleAnimation.Text = "Limit Animation:";
                         else lblBattleAnimation.Text = "Battle Animation:";
 
@@ -3052,20 +3045,20 @@ namespace KimeraCS
                     // Prepare direct filename Folder+Name
                     switch (modelType)
                     {
-                        case K_HRC_SKELETON:
+                        case ModelType.K_HRC_SKELETON:
                             modelTypeStr = "Field Animation";
                             if (strGlobalFieldAnimationName == "") strGlobalFieldAnimationName = "DUMMY.A";
 
                             saveFileName = strGlobalPathFieldAnimationFolder + "\\" + strGlobalFieldAnimationName.ToUpper();
                             break;
 
-                        case K_AA_SKELETON:
+                        case ModelType.K_AA_SKELETON:
                             modelTypeStr = "Battle Animation";
 
                             saveFileName = strGlobalPathBattleAnimationFolder + "\\" + strGlobalBattleAnimationName.ToUpper();
                             break;
 
-                        case K_MAGIC_SKELETON:
+                        case ModelType.K_MAGIC_SKELETON:
                             modelTypeStr = "Magic Animation";
 
                             saveFileName = strGlobalPathMagicAnimationFolder + "\\" + strGlobalMagicAnimationName.ToUpper();
@@ -3101,7 +3094,7 @@ namespace KimeraCS
             // Check Initial Directory
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     modelTypeStr = "Field Animation";
                     saveFile.Title = "Save Field Animation As...";
                     saveFile.Filter = "Field Animation|*.A|All files|*.*";
@@ -3110,7 +3103,7 @@ namespace KimeraCS
                     saveFile.FileName = strGlobalFieldAnimationName.ToUpper();
                     break;
 
-                case K_AA_SKELETON:
+                case ModelType.K_AA_SKELETON:
                     modelTypeStr = "Battle Animation";
 
                     if (bAnimationsPack.IsLimit)
@@ -3128,7 +3121,7 @@ namespace KimeraCS
                     saveFile.FileName = strGlobalBattleAnimationName.ToUpper();
                     break;
 
-                case K_MAGIC_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     modelTypeStr = "Magic Animation";
                     saveFile.Title = "Save Magic Animation As...";
                     saveFile.Filter = "Magic Pack Animation|*.A00|All files|*.*";
@@ -3227,7 +3220,7 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     if (SelectedBone > -1 && SelectedBonePiece > -1)
                     {
                         gbTexturesFrame.Enabled = true;
@@ -3246,8 +3239,8 @@ namespace KimeraCS
                     TextureViewer_Paint(null, null);
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     if (SelectedBone > -1 && SelectedBonePiece > -1)
                     {
                         gbTexturesFrame.Enabled = true;
@@ -3332,7 +3325,7 @@ namespace KimeraCS
                 // Set filter options and filter index.
                 openFile.Title = "Add Texture";
 
-                openFile.Filter = "Any Image file|*.bmp;*.jpg;*.gif;*.png;*.ico;*.rle;*.wmf;*.emf|TEX texture|*.TEX;*AC;*AD;*AE;*AF;*AG;*AH;*AI;*AJ;AK*;AL*;*.T??|All files|*.*";
+                openFile.Filter = "Any Image file|*.bmp;*.jpg;*.gif;*.png;*.ico;*.rle;*.Wmf;*.emf|TEX texture|*.TEX;*AC;*AD;*AE;*AF;*AG;*AH;*AI;*AJ;AK*;AL*;*.T??|All files|*.*";
 
                 openFile.FilterIndex = 1;
                 openFile.FileName = null;
@@ -3360,7 +3353,7 @@ namespace KimeraCS
 
                         switch (modelType)
                         {
-                            case K_HRC_SKELETON:
+                            case ModelType.K_HRC_SKELETON:
                                 if (SelectedBone > -1 && SelectedBonePiece > -1)
                                 {
                                     AddStateToBuffer(this);
@@ -3381,8 +3374,8 @@ namespace KimeraCS
                                 }
                                 break;
 
-                            case K_AA_SKELETON:
-                            case K_MAGIC_SKELETON:
+                            case ModelType.K_AA_SKELETON:
+                            case ModelType.K_MAGIC_SKELETON:
                                 if (bSkeleton.nTextures <= 10)
                                 {
                                     AddStateToBuffer(this);
@@ -3437,7 +3430,7 @@ namespace KimeraCS
             {
                 switch (modelType)
                 {
-                    case K_HRC_SKELETON:
+                    case ModelType.K_HRC_SKELETON:
                         if (SelectedBone > -1)
                         {
                             AddStateToBuffer(this);
@@ -3453,8 +3446,8 @@ namespace KimeraCS
 
                         break;
 
-                    case K_AA_SKELETON:
-                    case K_MAGIC_SKELETON:
+                    case ModelType.K_AA_SKELETON:
+                    case ModelType.K_MAGIC_SKELETON:
                         AddStateToBuffer(this);
 
                         bSkeleton.textures.RemoveAt(texIndex);
@@ -3507,7 +3500,7 @@ namespace KimeraCS
                 // Set filter options and filter index.
                 openFile.Title = "Change Texture";
 
-                openFile.Filter = "Any Image file|*.bmp;*.jpg;*.gif;*.png;*.ico;*.rle;*.wmf;*.emf|TEX texture|*.TEX;*AC;*AD;*AE;*AF;*AG;*AH;*AI;*AJ;AK*;AL*;*.T??|All files|*.*";
+                openFile.Filter = "Any Image file|*.bmp;*.jpg;*.gif;*.png;*.ico;*.rle;*.Wmf;*.emf|TEX texture|*.TEX;*AC;*AD;*AE;*AF;*AG;*AH;*AI;*AJ;AK*;AL*;*.T??|All files|*.*";
 
                 openFile.FilterIndex = 1;
                 openFile.FileName = null;
@@ -3535,7 +3528,7 @@ namespace KimeraCS
 
                         switch (modelType)
                         {
-                            case K_HRC_SKELETON:
+                            case ModelType.K_HRC_SKELETON:
                                 AddStateToBuffer(this);
 
                                 tmpfBone = fSkeleton.bones[SelectedBone];
@@ -3550,8 +3543,8 @@ namespace KimeraCS
                                 cbTextureSelect.SelectedIndex = texIndex;
                                 break;
 
-                            case K_AA_SKELETON:
-                            case K_MAGIC_SKELETON:
+                            case ModelType.K_AA_SKELETON:
+                            case ModelType.K_MAGIC_SKELETON:
                                 AddStateToBuffer(this);
 
                                 tex.TEXfileName = GetBattleModelTextureFilename(bSkeleton, texIndex);
@@ -3626,8 +3619,8 @@ namespace KimeraCS
 
         private void BtnComputeGroundHeight_Click(object sender, EventArgs e)
         {
-            Point3D p_min = new Point3D();
-            Point3D p_max = new Point3D();
+            Vector3 p_min = new Vector3();
+            Vector3 p_max = new Vector3();
 
             FieldFrame tmpfFrame;
             BattleFrame tmpbFrame;
@@ -3638,11 +3631,11 @@ namespace KimeraCS
 
             AddStateToBuffer(this);
 
-            maxDiff = (float)INFINITY_SINGLE;
+            maxDiff = float.PositiveInfinity;
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
 
                     for (fi = 0; fi < fAnimation.nFrames; fi++)
                     {
@@ -3650,7 +3643,7 @@ namespace KimeraCS
                         ComputeFieldBoundingBox(fSkeleton, tmpfFrame, ref p_min, ref p_max);
                         fAnimation.frames[fi] = tmpfFrame;
 
-                        if (maxDiff > p_max.y) maxDiff = p_max.y;
+                        if (maxDiff > p_max.Y) maxDiff = p_max.Y;
                     }
 
                     for (fi = 0; fi < fAnimation.nFrames; fi++)
@@ -3661,14 +3654,14 @@ namespace KimeraCS
                     }
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
 
                     for (fi = 0; fi < bAnimationsPack.SkeletonAnimations[ianimIndex].numFramesShort; fi++)
                     {
                         ComputeBattleBoundingBox(bSkeleton, bAnimationsPack.SkeletonAnimations[ianimIndex].frames[fi], ref p_min, ref p_max);
 
-                        if (maxDiff > p_max.y) maxDiff = p_max.y;
+                        if (maxDiff > p_max.Y) maxDiff = p_max.Y;
                     }
 
                     if (maxDiff != 0)
@@ -3707,7 +3700,7 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     FieldBone tmpfBone;
                     FieldRSDResource tmpRSDResource;
 
@@ -3721,8 +3714,8 @@ namespace KimeraCS
 
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     PModel wpModel;
                     //int wpIndex;
 
@@ -3760,7 +3753,7 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     FieldBone tmpfBone;
                     FieldRSDResource tmpRSDResource;
 
@@ -3774,8 +3767,8 @@ namespace KimeraCS
 
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     PModel wpModel;
 
                     if (SelectedBone == bSkeleton.nBones)
@@ -3811,7 +3804,7 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     FieldBone tmpfBone;
                     FieldRSDResource tmpRSDResource;
 
@@ -3825,8 +3818,8 @@ namespace KimeraCS
 
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     PModel wpModel;
 
                     if (SelectedBone == bSkeleton.nBones)
@@ -3862,7 +3855,7 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     FieldBone tmpfBone;
                     FieldRSDResource tmpRSDResource;
 
@@ -3876,8 +3869,8 @@ namespace KimeraCS
 
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     PModel wpModel;
 
                     if (SelectedBone == bSkeleton.nBones)
@@ -3913,7 +3906,7 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     FieldBone tmpfBone;
                     FieldRSDResource tmpRSDResource;
 
@@ -3927,8 +3920,8 @@ namespace KimeraCS
 
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     PModel wpModel;
 
                     if (SelectedBone == bSkeleton.nBones)
@@ -3964,7 +3957,7 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     FieldBone tmpfBone;
                     FieldRSDResource tmpRSDResource;
 
@@ -3978,8 +3971,8 @@ namespace KimeraCS
 
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     PModel wpModel;
 
                     if (SelectedBone == bSkeleton.nBones)
@@ -4031,7 +4024,7 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     if (SelectedBone > -1 && SelectedBonePiece > -1)
                     {
                         if (fSkeleton.bones[SelectedBone].fRSDResources[SelectedBonePiece].
@@ -4053,8 +4046,8 @@ namespace KimeraCS
 
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     if (bSkeleton.textures[cbTextureSelect.SelectedIndex].texID != 0xFFFFFFFF)
                     {
                         if (bSkeleton.textures[cbTextureSelect.SelectedIndex].ColorKeyFlag != newZeroTransparentValue)
@@ -4212,7 +4205,7 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     FieldBone tmpfBone;
 
                     tmpfBone = fSkeleton.bones[SelectedBone];
@@ -4221,8 +4214,8 @@ namespace KimeraCS
 
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     PModel wpModel;
                     BattleBone bBone;
 
@@ -4254,7 +4247,7 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     FieldBone tmpfBone;
 
                     tmpfBone = fSkeleton.bones[SelectedBone];
@@ -4263,8 +4256,8 @@ namespace KimeraCS
 
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     PModel wpModel;
                     BattleBone bBone;
 
@@ -4296,7 +4289,7 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     FieldBone tmpfBone;
 
                     tmpfBone = fSkeleton.bones[SelectedBone];
@@ -4305,8 +4298,8 @@ namespace KimeraCS
 
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     PModel wpModel;
                     BattleBone bBone;
 
@@ -4335,30 +4328,30 @@ namespace KimeraCS
             if (bLoaded && !loadingBonePieceModifiersQ)
             {
                 float fOldValue = 0.0f;
-                float.TryParse(((UpDownBase)sender).Text, out float fNudBoneLengthValue);
-
-                switch (modelType)
+                if (float.TryParse(((UpDownBase)sender).Text, out float fNudBoneLengthValue))
                 {
-                    case K_HRC_SKELETON:
-                        fOldValue = (float)fSkeleton.bones[SelectedBone].len;
-                        break;
+                    switch (modelType)
+                    {
+                        case ModelType.K_HRC_SKELETON:
+                            fOldValue = (float)fSkeleton.bones[SelectedBone].len;
+                            break;
 
-                    case K_AA_SKELETON:
-                    case K_MAGIC_SKELETON:
-                        fOldValue = bSkeleton.bones[SelectedBone].len;
-                        break;
+                        case ModelType.K_AA_SKELETON:
+                        case ModelType.K_MAGIC_SKELETON:
+                            fOldValue = bSkeleton.bones[SelectedBone].len;
+                            break;
 
+                    }
+
+                    if (fNudBoneLengthValue > (float)nUDBoneOptionsLength.Maximum ||
+                        fNudBoneLengthValue < (float)nUDBoneOptionsLength.Minimum)
+                    {
+                        ((UpDownBase)sender).Text = fOldValue.ToString("F6");
+                        return;
+                    }
+                    else
+                        NudBoneLength_ValueChanged(sender, e);
                 }
-
-                if (fNudBoneLengthValue > (float)nUDBoneOptionsLength.Maximum ||
-                    fNudBoneLengthValue < (float)nUDBoneOptionsLength.Minimum)
-                {
-                    ((UpDownBase)sender).Text = fOldValue.ToString("F6");
-                    return;
-                }
-                else
-                    NudBoneLength_ValueChanged(sender, e);
-
             }
 
         }
@@ -4372,7 +4365,7 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     FieldBone tmpfBone;
 
                     tmpfBone = fSkeleton.bones[SelectedBone];
@@ -4381,8 +4374,8 @@ namespace KimeraCS
 
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     BattleBone bBone;
 
                     bBone = bSkeleton.bones[SelectedBone];
@@ -4402,7 +4395,7 @@ namespace KimeraCS
             PModel AdditionalP;
             int iResult;
 
-            if (modelType != K_HRC_SKELETON && modelType != K_AA_SKELETON && modelType != K_MAGIC_SKELETON)
+            if (modelType != ModelType.K_HRC_SKELETON && modelType != ModelType.K_AA_SKELETON && modelType != ModelType.K_MAGIC_SKELETON)
             {
                 // MessageBox.Show("This should not happen.", "Error");
                 return;
@@ -4414,15 +4407,15 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     openFile.FilterIndex = 1;
                     break;
 
-                case K_AA_SKELETON:
+                case ModelType.K_AA_SKELETON:
                     openFile.FilterIndex = 2;
                     break;
 
-                case K_MAGIC_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     openFile.FilterIndex = 3;
                     break;
             }
@@ -4468,14 +4461,14 @@ namespace KimeraCS
                         }
                         else
                         {
-                            LoadPModel(ref AdditionalP, strGlobalPathPartModelFolder, strGlobalPartModelName, true);
+                            UserPrompts.PModelLoader(ref AdditionalP, strGlobalPathPartModelFolder, strGlobalPartModelName, true);
                         }
 
                         if (AdditionalP.Header.numVerts > 0)
                         {
                             AddStateToBuffer(this);
 
-                            if (modelType == K_HRC_SKELETON)
+                            if (modelType == ModelType.K_HRC_SKELETON)
                             {
                                 FieldBone tmpfBone = fSkeleton.bones[SelectedBone];
                                 AddFieldBone(ref tmpfBone, ref AdditionalP);
@@ -4510,7 +4503,7 @@ namespace KimeraCS
         {
             try
             {
-                if (modelType == K_HRC_SKELETON)
+                if (modelType == ModelType.K_HRC_SKELETON)
                 {
                     if (fSkeleton.bones[SelectedBone].nResources > 0)
                     {
@@ -4559,14 +4552,14 @@ namespace KimeraCS
             {
                 switch (modelType)
                 {
-                    case K_HRC_SKELETON:
+                    case ModelType.K_HRC_SKELETON:
                         if (SelectedBone > -1)
                             tex = fSkeleton.bones[SelectedBone].fRSDResources[SelectedBonePiece].textures[texIndex];
 
                         break;
 
-                    case K_AA_SKELETON:
-                    case K_MAGIC_SKELETON:
+                    case ModelType.K_AA_SKELETON:
+                    case ModelType.K_MAGIC_SKELETON:
                         if (SelectedBone > -1)
                             tex = bSkeleton.textures[texIndex];
                         break;
@@ -4623,7 +4616,7 @@ namespace KimeraCS
 
                 switch (modelType)
                 {
-                    case K_HRC_SKELETON:
+                    case ModelType.K_HRC_SKELETON:
                         if (SelectedBone > -1)
                         {
                             int r, t;
@@ -4645,8 +4638,8 @@ namespace KimeraCS
                         }
                         break;
 
-                    case K_AA_SKELETON:
-                    case K_MAGIC_SKELETON:
+                    case ModelType.K_AA_SKELETON:
+                    case ModelType.K_MAGIC_SKELETON:
 
                         for (i = 0; i < bSkeleton.nTextures; i++)
                         {
@@ -4676,13 +4669,13 @@ namespace KimeraCS
             {
                 switch (modelType)
                 {
-                    case K_HRC_SKELETON:
+                    case ModelType.K_HRC_SKELETON:
                         if (SelectedBone > -1)
                             tex = fSkeleton.bones[SelectedBone].fRSDResources[SelectedBonePiece].textures[texIndex];
                         break;
 
-                    case K_AA_SKELETON:
-                    case K_MAGIC_SKELETON:
+                    case ModelType.K_AA_SKELETON:
+                    case ModelType.K_MAGIC_SKELETON:
 
                         if (SelectedBone > -1)
                             tex = bSkeleton.textures[texIndex];
@@ -4726,7 +4719,7 @@ namespace KimeraCS
 
                 switch (modelType)
                 {
-                    case K_HRC_SKELETON:
+                    case ModelType.K_HRC_SKELETON:
                         if (SelectedBone > -1)
                         {
                             int r, t;
@@ -4748,8 +4741,8 @@ namespace KimeraCS
                         }
                         break;
 
-                    case K_AA_SKELETON:
-                    case K_MAGIC_SKELETON:
+                    case ModelType.K_AA_SKELETON:
+                    case ModelType.K_MAGIC_SKELETON:
 
                         for (i = 0; i < bSkeleton.nTextures; i++)
                         {
@@ -4780,13 +4773,13 @@ namespace KimeraCS
 
                 switch (modelType)
                 {
-                    case K_HRC_SKELETON:
+                    case ModelType.K_HRC_SKELETON:
                         if (SelectedBone > -1)
                             tex = fSkeleton.bones[SelectedBone].fRSDResources[SelectedBonePiece].textures[texIndex];
                         break;
 
-                    case K_AA_SKELETON:
-                    case K_MAGIC_SKELETON:
+                    case ModelType.K_AA_SKELETON:
+                    case ModelType.K_MAGIC_SKELETON:
 
                         if (SelectedBone > -1)
                             tex = bSkeleton.textures[texIndex];
@@ -4828,7 +4821,7 @@ namespace KimeraCS
 
                 switch (modelType)
                 {
-                    case K_HRC_SKELETON:
+                    case ModelType.K_HRC_SKELETON:
                         if (SelectedBone > -1)
                         {
                             int r, t;
@@ -4850,8 +4843,8 @@ namespace KimeraCS
                         }
                         break;
 
-                    case K_AA_SKELETON:
-                    case K_MAGIC_SKELETON:
+                    case ModelType.K_AA_SKELETON:
+                    case ModelType.K_MAGIC_SKELETON:
 
                         for (i = 0; i < bSkeleton.nTextures; i++)
                         {
@@ -4886,7 +4879,7 @@ namespace KimeraCS
                     // Down
                     switch (modelType)
                     {
-                        case K_HRC_SKELETON:
+                        case ModelType.K_HRC_SKELETON:
                             if (SelectedBone > -1)
                             {
                                 if (fSkeleton.bones[SelectedBone].fRSDResources[SelectedBonePiece].numTextures > 0)
@@ -4907,8 +4900,8 @@ namespace KimeraCS
                             }
                             break;
 
-                        case K_AA_SKELETON:
-                        case K_MAGIC_SKELETON:
+                        case ModelType.K_AA_SKELETON:
+                        case ModelType.K_MAGIC_SKELETON:
 
                             texIndex = cbTextureSelect.SelectedIndex;
 
@@ -4933,7 +4926,7 @@ namespace KimeraCS
                     // Up
                     switch (modelType)
                     {
-                        case K_HRC_SKELETON:
+                        case ModelType.K_HRC_SKELETON:
                             if (SelectedBone > -1)
                             {
                                 if (fSkeleton.bones[SelectedBone].fRSDResources[SelectedBonePiece].numTextures > 0)
@@ -4954,8 +4947,8 @@ namespace KimeraCS
                             }
                             break;
 
-                        case K_AA_SKELETON:
-                        case K_MAGIC_SKELETON:
+                        case ModelType.K_AA_SKELETON:
+                        case ModelType.K_MAGIC_SKELETON:
 
                             texIndex = cbTextureSelect.SelectedIndex;
 
@@ -5032,7 +5025,7 @@ namespace KimeraCS
                     {
                         switch (modelType)
                         {
-                            case K_HRC_SKELETON:
+                            case ModelType.K_HRC_SKELETON:
                                 diff = val - fAnimation.frames[frameIndex].rotations[SelectedBone].alpha;
 
                                 for (fi = frameIndex; fi <= nFrames; fi++)
@@ -5043,8 +5036,8 @@ namespace KimeraCS
                                 }
                                 break;
 
-                            case K_AA_SKELETON:
-                            case K_MAGIC_SKELETON:
+                            case ModelType.K_AA_SKELETON:
+                            case ModelType.K_MAGIC_SKELETON:
                                 if (SelectedBone == bSkeleton.nBones)
                                 {
                                     diff = val - bAnimationsPack.WeaponAnimations[ianimIndex].frames[frameIndex].bones[0].alpha;
@@ -5075,7 +5068,7 @@ namespace KimeraCS
                 case K_FRAME_ROOT_ROTATION:
                     switch (modelType)
                     {
-                        case K_HRC_SKELETON:
+                        case ModelType.K_HRC_SKELETON:
                             diff = val - fAnimation.frames[frameIndex].rootRotationAlpha;
 
                             for (fi = frameIndex; fi <= nFrames; fi++)
@@ -5086,8 +5079,8 @@ namespace KimeraCS
                             }
                             break;
 
-                        case K_AA_SKELETON:
-                        case K_MAGIC_SKELETON:
+                        case ModelType.K_AA_SKELETON:
+                        case ModelType.K_MAGIC_SKELETON:
                             diff = val - bAnimationsPack.SkeletonAnimations[ianimIndex].frames[frameIndex].bones[0].alpha;
 
                             for (fi = frameIndex; fi <= nFrames; fi++)
@@ -5103,7 +5096,7 @@ namespace KimeraCS
                 case K_FRAME_ROOT_TRANSLATION:
                     switch (modelType)
                     {
-                        case K_HRC_SKELETON:
+                        case ModelType.K_HRC_SKELETON:
                             diff = val - fAnimation.frames[frameIndex].rootTranslationX;
 
                             for (fi = frameIndex; fi <= nFrames; fi++)
@@ -5114,8 +5107,8 @@ namespace KimeraCS
                             }
                             break;
 
-                        case K_AA_SKELETON:
-                        case K_MAGIC_SKELETON:
+                        case ModelType.K_AA_SKELETON:
+                        case ModelType.K_MAGIC_SKELETON:
                             if (SelectedBone == bSkeleton.nBones)
                             {
                                 diff = val - bAnimationsPack.WeaponAnimations[ianimIndex].frames[frameIndex].startX;
@@ -5187,7 +5180,7 @@ namespace KimeraCS
                     {
                         switch (modelType)
                         {
-                            case K_HRC_SKELETON:
+                            case ModelType.K_HRC_SKELETON:
                                 diff = val - fAnimation.frames[frameIndex].rotations[SelectedBone].beta;
 
                                 for (fi = frameIndex; fi <= nFrames; fi++)
@@ -5198,8 +5191,8 @@ namespace KimeraCS
                                 }
                                 break;
 
-                            case K_AA_SKELETON:
-                            case K_MAGIC_SKELETON:
+                            case ModelType.K_AA_SKELETON:
+                            case ModelType.K_MAGIC_SKELETON:
                                 if (SelectedBone == bSkeleton.nBones)
                                 {
                                     diff = val - bAnimationsPack.WeaponAnimations[ianimIndex].frames[frameIndex].bones[0].beta;
@@ -5230,7 +5223,7 @@ namespace KimeraCS
                 case K_FRAME_ROOT_ROTATION:
                     switch (modelType)
                     {
-                        case K_HRC_SKELETON:
+                        case ModelType.K_HRC_SKELETON:
                             diff = val - fAnimation.frames[frameIndex].rootRotationBeta;
 
                             for (fi = frameIndex; fi <= nFrames; fi++)
@@ -5241,8 +5234,8 @@ namespace KimeraCS
                             }
                             break;
 
-                        case K_AA_SKELETON:
-                        case K_MAGIC_SKELETON:
+                        case ModelType.K_AA_SKELETON:
+                        case ModelType.K_MAGIC_SKELETON:
                             diff = val - bAnimationsPack.SkeletonAnimations[ianimIndex].frames[frameIndex].bones[0].beta;
 
                             for (fi = frameIndex; fi <= nFrames; fi++)
@@ -5258,7 +5251,7 @@ namespace KimeraCS
                 case K_FRAME_ROOT_TRANSLATION:
                     switch (modelType)
                     {
-                        case K_HRC_SKELETON:
+                        case ModelType.K_HRC_SKELETON:
                             diff = val - fAnimation.frames[frameIndex].rootTranslationY;
 
                             for (fi = frameIndex; fi <= nFrames; fi++)
@@ -5269,8 +5262,8 @@ namespace KimeraCS
                             }
                             break;
 
-                        case K_AA_SKELETON:
-                        case K_MAGIC_SKELETON:
+                        case ModelType.K_AA_SKELETON:
+                        case ModelType.K_MAGIC_SKELETON:
                             if (SelectedBone == bSkeleton.nBones)
                             {
                                 diff = val - bAnimationsPack.WeaponAnimations[ianimIndex].frames[frameIndex].startY;
@@ -5343,7 +5336,7 @@ namespace KimeraCS
                     {
                         switch (modelType)
                         {
-                            case K_HRC_SKELETON:
+                            case ModelType.K_HRC_SKELETON:
                                 diff = val - fAnimation.frames[frameIndex].rotations[SelectedBone].gamma;
 
                                 for (fi = frameIndex; fi <= nFrames; fi++)
@@ -5354,8 +5347,8 @@ namespace KimeraCS
                                 }
                                 break;
 
-                            case K_AA_SKELETON:
-                            case K_MAGIC_SKELETON:
+                            case ModelType.K_AA_SKELETON:
+                            case ModelType.K_MAGIC_SKELETON:
 
                                 if (SelectedBone == bSkeleton.nBones)
                                 {
@@ -5387,7 +5380,7 @@ namespace KimeraCS
                 case K_FRAME_ROOT_ROTATION:
                     switch (modelType)
                     {
-                        case K_HRC_SKELETON:
+                        case ModelType.K_HRC_SKELETON:
                             diff = val - fAnimation.frames[frameIndex].rootRotationGamma;
 
                             for (fi = frameIndex; fi <= nFrames; fi++)
@@ -5398,8 +5391,8 @@ namespace KimeraCS
                             }
                             break;
 
-                        case K_AA_SKELETON:
-                        case K_MAGIC_SKELETON:
+                        case ModelType.K_AA_SKELETON:
+                        case ModelType.K_MAGIC_SKELETON:
 
                             diff = val - bAnimationsPack.SkeletonAnimations[ianimIndex].frames[frameIndex].bones[0].gamma;
 
@@ -5416,7 +5409,7 @@ namespace KimeraCS
                 case K_FRAME_ROOT_TRANSLATION:
                     switch (modelType)
                     {
-                        case K_HRC_SKELETON:
+                        case ModelType.K_HRC_SKELETON:
                             diff = val - fAnimation.frames[frameIndex].rootTranslationZ;
 
                             for (fi = frameIndex; fi <= nFrames; fi++)
@@ -5427,8 +5420,8 @@ namespace KimeraCS
                             }
                             break;
 
-                        case K_AA_SKELETON:
-                        case K_MAGIC_SKELETON:
+                        case ModelType.K_AA_SKELETON:
+                        case ModelType.K_MAGIC_SKELETON:
 
                             if (SelectedBone == bSkeleton.nBones)
                             {
@@ -5478,7 +5471,7 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     if (fAnimation.nFrames > 1)
                     {
                         fAnimation.frames.RemoveAt(tbCurrentFrameScroll.Value);
@@ -5495,8 +5488,8 @@ namespace KimeraCS
                     }
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
 
                     BattleAnimation tmpbAnimation;
                     float primarySecondaryCountersCoef;
@@ -5547,7 +5540,7 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     fAnimation.nFrames += 1;
 
                     fAnimation.frames.Insert(tbCurrentFrameScroll.Value,
@@ -5556,8 +5549,8 @@ namespace KimeraCS
                     tbCurrentFrameScroll.Maximum += 1;
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
 
                     BattleAnimation tmpbAnimation;
                     float primarySecondaryCountersCoef;
@@ -5604,7 +5597,7 @@ namespace KimeraCS
 
 
             // Set interpolated frames value readed from Kimera.cfg or updated previously
-            if (modelType == K_HRC_SKELETON)
+            if (modelType == ModelType.K_HRC_SKELETON)
                 numInterpolatedFramesStr = idefaultFieldInterpFrames.ToString();
             else
                 numInterpolatedFramesStr = idefaultBattleInterpFrames.ToString();
@@ -5625,7 +5618,7 @@ namespace KimeraCS
 
 
             // Update interpolated frames value in Kimera.cfg file
-            if (modelType == K_HRC_SKELETON)
+            if (modelType == ModelType.K_HRC_SKELETON)
             {
                 if (idefaultFieldInterpFrames != numInterpolatedFrames)
                 {
@@ -5653,7 +5646,7 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     //  Create new frames
                     FieldFrame tmpfFrame = new FieldFrame();
 
@@ -5676,8 +5669,8 @@ namespace KimeraCS
 
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
 
                     BattleAnimation tmpbAnimation;
                     BattleFrame tmpbFrame = new BattleFrame();
@@ -5763,14 +5756,14 @@ namespace KimeraCS
             bool bisLoopQ;
 
             //  Check if number of frames > 1
-            if (NumAnimFramesIsOne())
+            if (NumAnimFramesIsOne(ianimIndex))
             {
                 MessageBox.Show("Can't interpolate animations with a single frame.", "Interpolation warning", MessageBoxButtons.OK);
                 return;
             }
 
             // Ask for interpolated frames
-            if (modelType == K_HRC_SKELETON)
+            if (modelType == ModelType.K_HRC_SKELETON)
                 numInterpolatedFramesStr = idefaultFieldInterpFrames.ToString();
             else
                 numInterpolatedFramesStr = idefaultBattleInterpFrames.ToString();
@@ -5788,7 +5781,7 @@ namespace KimeraCS
             else return;
 
             // Update default value of interpolated frames
-            if (modelType == K_HRC_SKELETON)
+            if (modelType == ModelType.K_HRC_SKELETON)
                 idefaultFieldInterpFrames = numInterpolatedFrames;
             else
                 idefaultBattleInterpFrames = numInterpolatedFrames;
@@ -5805,7 +5798,7 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     FieldFrame fFrame = new FieldFrame();
 
                     //  Create new frames
@@ -5850,8 +5843,8 @@ namespace KimeraCS
                     tbCurrentFrameScroll.Maximum = fAnimation.nFrames - 1;
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
 
                     BattleAnimation tmpbAnimation;
                     //BattleFrame tmpbFrame = new BattleFrame();
@@ -5933,7 +5926,7 @@ namespace KimeraCS
             }
 
             // Frames less or equal 1 not Play Animation (Field skeleton)
-            if (modelType == K_HRC_SKELETON)
+            if (modelType == ModelType.K_HRC_SKELETON)
                 if (fAnimation.nFrames <= 1)
                 {
                     btnPlayStopAnim.Checked = false;
@@ -5941,7 +5934,7 @@ namespace KimeraCS
                 }
 
             // Frames less or equal 1 not Play Animation (Battle Magic skeleton)
-            if (modelType == K_AA_SKELETON || modelType == K_MAGIC_SKELETON)
+            if (modelType == ModelType.K_AA_SKELETON || modelType == ModelType.K_MAGIC_SKELETON)
                 if (bAnimationsPack.SkeletonAnimations[0].frames.Count <= 1)
                 {
                     btnPlayStopAnim.Checked = false;
@@ -6061,7 +6054,7 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     if (txtAnimationFrame.Text != "")
                     {
                         CopyfFieldFrame = CopyfFrame(fAnimation.frames[tbCurrentFrameScroll.Value]);
@@ -6071,8 +6064,8 @@ namespace KimeraCS
                     }
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
 
                     if (txtAnimationFrame.Text != "" && ianimIndex >= 0)
                     {
@@ -6098,7 +6091,7 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     if (txtAnimationFrame.Text != "")
                     {
                         fAnimation.nFrames += 1;
@@ -6108,8 +6101,8 @@ namespace KimeraCS
                     }
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
 
                     float primarySecondaryCountersCoef;
                     BattleAnimation tmpbAnimation;
@@ -6162,13 +6155,13 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     Model = fSkeleton.bones[SelectedBone].fRSDResources[SelectedBonePiece].Model;
                     diam = ComputeDiameter(Model.BoundingBox) / 100;
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
 
                     if (SelectedBone == bSkeleton.nBones)
                     {
@@ -6271,7 +6264,7 @@ namespace KimeraCS
             //PanelModel_Paint(null, null);
         }
 
-        public void TsUIOpacity100_Click(object sender, EventArgs e)
+        private void TsUIOpacity100_Click(object sender, EventArgs e)
         {
             this.Opacity = 1.00F;
 
@@ -6282,7 +6275,7 @@ namespace KimeraCS
             tsUIOpacity25.Checked = false;
         }
 
-        public void TsUIOpacity90_Click(object sender, EventArgs e)
+        private void TsUIOpacity90_Click(object sender, EventArgs e)
         {
             this.Opacity = 0.90F;
 
@@ -6293,7 +6286,7 @@ namespace KimeraCS
             tsUIOpacity25.Checked = false;
         }
 
-        public void TsUIOpacity75_Click(object sender, EventArgs e)
+        private void TsUIOpacity75_Click(object sender, EventArgs e)
         {
             this.Opacity = 0.75F;
 
@@ -6304,7 +6297,7 @@ namespace KimeraCS
             tsUIOpacity25.Checked = false;
         }
 
-        public void TsUIOpacity50_Click(object sender, EventArgs e)
+        private void TsUIOpacity50_Click(object sender, EventArgs e)
         {
             this.Opacity = 0.50F;
 
@@ -6315,7 +6308,7 @@ namespace KimeraCS
             tsUIOpacity25.Checked = false;
         }
 
-        public void TsUIOpacity25_Click(object sender, EventArgs e)
+        private void TsUIOpacity25_Click(object sender, EventArgs e)
         {
             this.Opacity = 0.25F;
 
@@ -6368,7 +6361,7 @@ namespace KimeraCS
             txtAnimationFrame.Text = tbCurrentFrameScroll.Value.ToString();
         }
 
-        public void PieceRotationModifiersChanged()
+        private void PieceRotationModifiersChanged()
         {
             if (loadingBonePieceModifiersQ) return;
 
@@ -6377,7 +6370,7 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     FieldBone tmpfBone = fSkeleton.bones[SelectedBone];
                     FieldRSDResource tmpRSDResource = tmpfBone.fRSDResources[SelectedBonePiece];
 
@@ -6389,8 +6382,8 @@ namespace KimeraCS
 
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
 
                     PModel tmpbModel;
 
@@ -6424,10 +6417,10 @@ namespace KimeraCS
             DoNotAddStateQ = false;
         }
 
-        public void LoadSkeletonFromDB()
+        private void LoadSkeletonFromDB()
         {
-            Point3D p_min = new Point3D();
-            Point3D p_max = new Point3D();
+            Vector3 p_min = new Vector3();
+            Vector3 p_max = new Vector3();
 
             int iLoadResult;
 
@@ -6437,10 +6430,8 @@ namespace KimeraCS
             try
             {
                 // Set Global Paths
-                strGlobalFieldSkeletonName =
-                        Path.GetDirectoryName(FrmFieldDB.strFieldFile) + "\\" + Path.GetFileName(FrmFieldDB.strFieldFile).ToUpper();
-                strGlobalFieldAnimationName =
-                        Path.GetDirectoryName(FrmFieldDB.strAnimFile) + "\\" + Path.GetFileName(FrmFieldDB.strAnimFile).ToUpper();
+                strGlobalFieldSkeletonName = Path.GetFileName(FrmFieldDB.strFieldFile).ToUpper();
+                strGlobalFieldAnimationName = Path.GetFileName(FrmFieldDB.strAnimFile).ToUpper();
 
                 // Initialize OpenGL Context;
                 //InitOpenGLContext();
@@ -6452,28 +6443,11 @@ namespace KimeraCS
                 InitializeWinFormsDataControls();
 
                 // Load Field Skeleton
-                iLoadResult = LoadFieldSkeletonFromDB(FrmFieldDB.strFieldFile, FrmFieldDB.strAnimFile, true);
+                iLoadResult = UserPrompts.LoadSkeletonFromDB(FrmFieldDB.strFieldFile, FrmFieldDB.strAnimFile, true);
 
-                if (iLoadResult == -2)
-                {
-                    MessageBox.Show("Error Destroying Skeleton file " + Path.GetFileName(FrmFieldDB.strFieldFile).ToUpper() + ".",
-                                    "Error");
-                    return;
-                }
-
-                if (iLoadResult == -1)
-                {
-                    MessageBox.Show("Error opening Skeleton file " + Path.GetFileName(FrmFieldDB.strFieldFile).ToUpper() + ".",
-                                    "Error");
-                    return;
-                }
-
-                if (iLoadResult == 0)
-                {
-                    MessageBox.Show("The file " + Path.GetFileName(FrmFieldDB.strFieldFile).ToUpper() + " has not any known Skeleton format.",
-                                    "Warning");
-                    return;
-                }
+                // Error messages
+                ShowDBErrorMessages(iLoadResult, FrmFieldDB.strFieldFile);
+                if (iLoadResult < 1) return;
 
                 // Enable/Make Visible Win Forms Data controls
                 EnableWinFormsDataControls();
@@ -6501,10 +6475,10 @@ namespace KimeraCS
             }
         }
 
-        public void LoadSkeletonFromBattleDB(string strfileNameModel, string strfileNameAnim)
+        private void LoadSkeletonFromBattleDB(string strfileNameModel, string strfileNameAnim)
         {
-            Point3D p_min = new Point3D();
-            Point3D p_max = new Point3D();
+            Vector3 p_min = new Vector3();
+            Vector3 p_max = new Vector3();
 
             int iLoadResult;
 
@@ -6514,10 +6488,8 @@ namespace KimeraCS
             try
             {
                 // Set Global Paths
-                strGlobalBattleSkeletonName =
-                        Path.GetDirectoryName(strfileNameModel) + "\\" + Path.GetFileName(strfileNameModel).ToUpper();
-                strGlobalBattleAnimationName =
-                        Path.GetDirectoryName(strfileNameAnim) + "\\" + Path.GetFileName(strfileNameAnim).ToUpper();
+                strGlobalBattleSkeletonName = Path.GetFileName(strfileNameModel).ToUpper();
+                strGlobalBattleAnimationName = Path.GetFileName(strfileNameAnim).ToUpper();
 
                 // Initialize OpenGL Context;
                 //InitOpenGLContext();
@@ -6529,28 +6501,11 @@ namespace KimeraCS
                 InitializeWinFormsDataControls();
 
                 // Load Battle Skeleton
-                iLoadResult = LoadFieldSkeletonFromDB(strfileNameModel, strfileNameAnim, true);
+                iLoadResult = UserPrompts.LoadSkeletonFromDB(strfileNameModel, strfileNameAnim, true);
 
-                if (iLoadResult == -2)
-                {
-                    MessageBox.Show("Error Destroying Skeleton file " + Path.GetFileName(strfileNameModel).ToUpper() + ".",
-                                    "Error");
-                    return;
-                }
-
-                if (iLoadResult == -1)
-                {
-                    MessageBox.Show("Error opening Skeleton file " + Path.GetFileName(strfileNameModel).ToUpper() + ".",
-                                    "Error");
-                    return;
-                }
-
-                if (iLoadResult == 0)
-                {
-                    MessageBox.Show("The file " + Path.GetFileName(strfileNameModel).ToUpper() + " has not any known Skeleton format.",
-                                    "Warning");
-                    return;
-                }
+                // Error messages
+                ShowDBErrorMessages(iLoadResult, strfileNameModel);
+                if (iLoadResult < 1) return;
 
                 // Update Paths
                 WriteCFGFile();
@@ -6583,7 +6538,34 @@ namespace KimeraCS
             }
         }
 
-        public void SetWeaponAnimationAttachedToBone(bool middleQ, FrmSkeletonEditor frmSkEditor)
+        private void ShowDBErrorMessages(int errorCode, string filePath)
+        {
+            switch (errorCode)
+            {
+                case -2:
+                    MessageBox.Show("Error Destroying Skeleton file " + Path.GetFileName(filePath).ToUpper() + ".",
+                                    "Error");
+                    break;
+                case -1:
+                    MessageBox.Show("Error opening Skeleton file " + Path.GetFileName(filePath).ToUpper() + ".",
+                                    "Error");
+                    break;
+                case 0:
+                    MessageBox.Show("The file " + Path.GetFileName(filePath).ToUpper() + " has an unknown Skeleton format.",
+                                    "Warning");
+                    break;
+                case 2:
+                    MessageBox.Show("The animation selected has different number of bones. " +
+                                    "Using a compatible animation.", "Warning", MessageBoxButtons.OK);
+                    break;
+                case 3:
+                    MessageBox.Show("There is not selected animation (should not happen). " +
+                                    " Using a compatible animation.", "Warning", MessageBoxButtons.OK);
+                    break;
+            }
+        }
+
+        private void SetWeaponAnimationAttachedToBone(bool middleQ, FrmSkeletonEditor frmSkEditor)
         {
             int fi, jsp;
             double[] MV_matrix = new double[16];
@@ -6591,16 +6573,16 @@ namespace KimeraCS
 
             AddStateToBuffer(frmSkEditor);
 
-            glMatrixMode(GLMatrixModeList.GL_MODELVIEW);
-            glPushMatrix();
-            glLoadIdentity();
+            GL.MatrixMode(MatrixMode.Modelview);
+            GL.PushMatrix();
+            GL.LoadIdentity();
 
             for (fi = 0; fi < bAnimationsPack.SkeletonAnimations[ianimIndex].numFramesShort; fi++)
             {
                 if (middleQ) jsp = MoveToBattleBoneMiddle(bSkeleton, bAnimationsPack.SkeletonAnimations[ianimIndex].frames[fi], SelectedBone);
                 else jsp = MoveToBattleBoneEnd(bSkeleton, bAnimationsPack.SkeletonAnimations[ianimIndex].frames[fi], SelectedBone);
 
-                glGetDoublev((uint)GLCapability.GL_MODELVIEW_MATRIX, MV_matrix);
+                GL.GetDouble(GetPName.ModelviewMatrix, MV_matrix);
 
                 tmpbFrame = bAnimationsPack.WeaponAnimations[ianimIndex].frames[fi];
                 tmpbFrame.startX = (int)MV_matrix[12];
@@ -6610,12 +6592,12 @@ namespace KimeraCS
 
                 while (jsp > 0)
                 {
-                    glPopMatrix();
+                    GL.PopMatrix();
                     jsp--;
                 }
             }
 
-            glPopMatrix();
+            GL.PopMatrix();
 
             selectBoneForWeaponAttachmentQ = false;
             SetFrameEditorFields();
@@ -6627,7 +6609,7 @@ namespace KimeraCS
             {
                 switch (modelType)
                 {
-                    case K_HRC_SKELETON:
+                    case ModelType.K_HRC_SKELETON:
                         if (fSkeleton.bones[SelectedBone].fRSDResources[SelectedBonePiece].textures[cbTextureSelect.SelectedIndex].texID == 0xFFFFFFFF)
                             return;
 
@@ -6635,8 +6617,8 @@ namespace KimeraCS
 
                         break;
 
-                    case K_AA_SKELETON:
-                    case K_MAGIC_SKELETON:
+                    case ModelType.K_AA_SKELETON:
+                    case ModelType.K_MAGIC_SKELETON:
                         if (bSkeleton.textures[cbTextureSelect.SelectedIndex].texID == 0xFFFFFFFF) return;
 
                         if (bSkeleton.wpModels.Count > 0 && SelectedBone == bSkeleton.nBones)
@@ -6776,15 +6758,13 @@ namespace KimeraCS
         {
             if (showVertexNormalsToolStripMenuItem.Checked)
             {
-                bShowVertexNormals = true;
+                normalsViewMode = NormalsDisplayMode.Vertices;
                 showVertexNormalsToolStripMenuItem.Checked = true;
-
-                bShowFaceNormals = false;
                 showFaceNormalsToolStripMenuItem.Checked = false;
             }
             else
             {
-                bShowVertexNormals = false;
+                normalsViewMode = NormalsDisplayMode.None;
                 showVertexNormalsToolStripMenuItem.Checked = false;
             }
 
@@ -6795,15 +6775,13 @@ namespace KimeraCS
         {
             if (showFaceNormalsToolStripMenuItem.Checked)
             {
-                bShowVertexNormals = false;
+                normalsViewMode = NormalsDisplayMode.Faces;
                 showVertexNormalsToolStripMenuItem.Checked = false;
-
-                bShowFaceNormals = true;
                 showFaceNormalsToolStripMenuItem.Checked = true;
             }
             else
             {
-                bShowFaceNormals = false;
+                normalsViewMode = NormalsDisplayMode.None;
                 showFaceNormalsToolStripMenuItem.Checked = false;
             }
 
@@ -7022,25 +7000,25 @@ namespace KimeraCS
         {
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
 
                     if (IsRSDResource) Text = STR_APPNAME + " - Model: " + strGlobalRSDResourceName.ToUpper();
                     else
-                        Text = STR_APPNAME + " - Model: " + strGlobalFieldSkeletonFileName.ToUpper() +
+                        Text = STR_APPNAME + " - Model: " + strGlobalFieldSkeletonName.ToUpper() +
                                              " / Anim: " + strGlobalFieldAnimationName.ToUpper();
                     break;
 
-                case K_AA_SKELETON:
-                    Text = STR_APPNAME + " - Model: " + strGlobalBattleSkeletonFileName.ToUpper() +
+                case ModelType.K_AA_SKELETON:
+                    Text = STR_APPNAME + " - Model: " + strGlobalBattleSkeletonName.ToUpper() +
                                          " / Anim: " + strGlobalBattleAnimationName.ToUpper();
                     break;
 
-                case K_MAGIC_SKELETON:
-                    Text = STR_APPNAME + " - Model: " + strGlobalMagicSkeletonFileName.ToUpper() +
+                case ModelType.K_MAGIC_SKELETON:
+                    Text = STR_APPNAME + " - Model: " + strGlobalMagicSkeletonName.ToUpper() +
                                          " / Anim: " + strGlobalMagicAnimationName.ToUpper();
                     break;
 
-                case K_3DS_MODEL:
+                case ModelType.K_3DS_MODEL:
                     Text = STR_APPNAME + " - Model: " + Path.GetFileNameWithoutExtension(strGlobal3DSModelName).ToUpper() + ".P";
                     break;
 
@@ -7055,7 +7033,7 @@ namespace KimeraCS
                 Text += "  *";
         }
 
-        public void UpdateScrollBars(int rszX, int rszY, int rszZ,
+        private void UpdateScrollBars(int rszX, int rszY, int rszZ,
                                      int repX, int repY, int repZ,
                                      int alpha, int beta, int gamma)
         {
@@ -7080,7 +7058,7 @@ namespace KimeraCS
         // This function asks to the user (as remember) what wants to do with
         // the changes committed in the PEditor in case he pushes Load options
         // without saving.
-        public bool CheckChangesCommittedPEditor()
+        private bool CheckChangesCommittedPEditor()
         {
             DialogResult mbbYesNo;
             bool bCheckChangesCommittedPEditor = false;
@@ -7166,7 +7144,582 @@ namespace KimeraCS
             frmStats.Show();
         }
 
+        /// <summary>
+        /// Sets up lighting based on current FrmSkeletonEditor state.
+        /// This is the form-dependent wrapper that creates a LightingConfig from static state.
+        /// </summary>
+        private static void SetLights()
+        {
+            // Create config from current FrmSkeletonEditor state
+            var config = new LightingConfig
+            {
+                FrontLightEnabled = bchkFrontLight,
+                RearLightEnabled = bchkRearLight,
+                RightLightEnabled = bchkRightLight,
+                LeftLightEnabled = bchkLeftLight,
+                PosXScroll = fLightPosXScroll,
+                PosYScroll = fLightPosYScroll,
+                PosZScroll = fLightPosZScroll
+            };
 
+            // Compute scene diameter based on model type
+            Vector3 p_min = new Vector3();
+            Vector3 p_max = new Vector3();
+
+            switch (modelType)
+            {
+                case ModelType.K_P_FIELD_MODEL:
+                case ModelType.K_P_BATTLE_MODEL:
+                case ModelType.K_P_MAGIC_MODEL:
+                case ModelType.K_3DS_MODEL:
+                    ComputePModelBoundingBox(fPModel, ref p_min, ref p_max);
+                    break;
+
+                case ModelType.K_HRC_SKELETON:
+                    ComputeFieldBoundingBox(fSkeleton, fAnimation.frames[iCurrentFrameScroll], ref p_min, ref p_max);
+                    break;
+
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
+                    ComputeBattleBoundingBox(bSkeleton, bAnimationsPack.SkeletonAnimations[ianimIndex].frames[iCurrentFrameScroll],
+                                             ref p_min, ref p_max);
+                    break;
+            }
+
+            float sceneDiameter = (float)(-2 * ComputeSceneRadius(p_min, p_max));
+
+            Lighting.SetLights(config, sceneDiameter);
+        }
+
+        /// <summary>
+        /// Draws the current skeleton/model using FrmSkeletonEditor static state.
+        /// For decoupled rendering, use ModelDrawing.DrawSkeletonModel(RenderingContext) directly.
+        /// </summary>
+        private static void DrawSkeletonModel()
+        {
+            // Create context from current FrmSkeletonEditor state and delegate
+            var modelData = new SkeletonModelData()
+            {
+                FieldSkeleton = fSkeleton,
+                FieldAnimation = fAnimation,
+                BattleSkeleton = bSkeleton,
+                BattleAnimations = bAnimationsPack,
+                PModel = fPModel,
+                TextureIds = tex_ids
+            };
+
+            var ctx = RenderingContext.FromSkeletonEditor(
+                modelData,
+                modelType,
+                bLoaded,
+                (float)alpha, (float)beta, (float)gamma,
+                (float)DIST,
+                panX, panY, panZ,
+                iCurrentFrameScroll,
+                ianimIndex,
+                ianimWeaponIndex,
+                SelectedBone,
+                SelectedBonePiece,
+                bShowBones,
+                bShowGround,
+                normalsViewMode,
+                bShowLastFrameGhost,
+                bDListsEnable,
+                fNormalsScale,
+                iNormalsColor,
+                bchkFrontLight,
+                bchkRearLight,
+                bchkRightLight,
+                bchkLeftLight,
+                fLightPosXScroll,
+                fLightPosYScroll,
+                fLightPosZScroll);
+
+            ModelDrawing.DrawSkeletonModel(ctx);
+        }
+
+        /// <summary>
+        /// M�ller�Trumbore ray-triangle intersection algorithm.
+        /// </summary>
+        private bool RayTriangleIntersect(OpenTK.Mathematics.Vector3 rayOrigin, OpenTK.Mathematics.Vector3 rayDir,
+                                                  OpenTK.Mathematics.Vector3 v0, OpenTK.Mathematics.Vector3 v1, OpenTK.Mathematics.Vector3 v2,
+                                                  out float distance)
+        {
+            distance = 0;
+            const float EPSILON = 0.0000001f;
+
+            OpenTK.Mathematics.Vector3 edge1 = v1 - v0;
+            OpenTK.Mathematics.Vector3 edge2 = v2 - v0;
+            OpenTK.Mathematics.Vector3 h = OpenTK.Mathematics.Vector3.Cross(rayDir, edge2);
+            float a = OpenTK.Mathematics.Vector3.Dot(edge1, h);
+
+            if (a > -EPSILON && a < EPSILON)
+                return false; // Ray is parallel to triangle
+
+            float f = 1.0f / a;
+            OpenTK.Mathematics.Vector3 s = rayOrigin - v0;
+            float u = f * OpenTK.Mathematics.Vector3.Dot(s, h);
+
+            if (u < 0.0f || u > 1.0f)
+                return false;
+
+            OpenTK.Mathematics.Vector3 q = OpenTK.Mathematics.Vector3.Cross(s, edge1);
+            float v = f * OpenTK.Mathematics.Vector3.Dot(rayDir, q);
+
+            if (v < 0.0f || u + v > 1.0f)
+                return false;
+
+            // Compute distance to intersection point
+            distance = f * OpenTK.Mathematics.Vector3.Dot(edge2, q);
+            return distance > EPSILON;
+        }
+
+        /// <summary>
+        /// Tests ray intersection with a PModel's geometry.
+        /// </summary>
+        private bool RayIntersectsModel(OpenTK.Mathematics.Vector3 rayOrigin, OpenTK.Mathematics.Vector3 rayDir,
+                                                PModel model, Matrix4 modelTransform,
+                                                out float minDist)
+        {
+            minDist = float.MaxValue;
+            bool hit = false;
+
+            if (model.Polys == null) return false;
+
+            for (int gi = 0; gi < model.Header.numGroups; gi++)
+            {
+                if (model.Groups[gi].HiddenQ) continue;
+
+                int offsetVert = model.Groups[gi].offsetVert;
+
+                for (int pi = model.Groups[gi].offsetPoly;
+                     pi < model.Groups[gi].offsetPoly + model.Groups[gi].numPoly;
+                     pi++)
+                {
+                    // Transform vertices by the model transform
+                    Vector4 v0h = new Vector4(
+                        model.Verts[model.Polys[pi].Verts[0] + offsetVert].X,
+                        model.Verts[model.Polys[pi].Verts[0] + offsetVert].Y,
+                        model.Verts[model.Polys[pi].Verts[0] + offsetVert].Z, 1.0f) * modelTransform;
+                    Vector4 v1h = new Vector4(
+                        model.Verts[model.Polys[pi].Verts[1] + offsetVert].X,
+                        model.Verts[model.Polys[pi].Verts[1] + offsetVert].Y,
+                        model.Verts[model.Polys[pi].Verts[1] + offsetVert].Z, 1.0f) * modelTransform;
+                    Vector4 v2h = new Vector4(
+                        model.Verts[model.Polys[pi].Verts[2] + offsetVert].X,
+                        model.Verts[model.Polys[pi].Verts[2] + offsetVert].Y,
+                        model.Verts[model.Polys[pi].Verts[2] + offsetVert].Z, 1.0f) * modelTransform;
+
+                    OpenTK.Mathematics.Vector3 v0 = v0h.Xyz / v0h.W;
+                    OpenTK.Mathematics.Vector3 v1 = v1h.Xyz / v1h.W;
+                    OpenTK.Mathematics.Vector3 v2 = v2h.Xyz / v2h.W;
+
+                    if (RayTriangleIntersect(rayOrigin, rayDir, v0, v1, v2, out float dist))
+                    {
+                        if (dist > 0 && dist < minDist)
+                        {
+                            minDist = dist;
+                            hit = true;
+                        }
+                    }
+                }
+            }
+
+            return hit;
+        }
+
+        /// <summary>
+        /// Computes the bone transform for a given bone index using pure Matrix4 math.
+        /// </summary>
+        private Matrix4 ComputeBoneTransform(BattleSkeleton bSkeleton, BattleFrame bFrame, int boneIndex)
+        {
+            double[] rot_mat = new double[16];
+            int[] joint_stack = new int[bSkeleton.nBones + 1];
+            Matrix4[] matrixStack = new Matrix4[bSkeleton.nBones + 2];
+            int matrixStackPtr = 0;
+            int jsp = 0;
+
+            joint_stack[jsp] = -1;
+            int itmpbones = bSkeleton.nBones > 1 ? 1 : 0;
+
+            // Build root transform (pre-multiply to match OpenGL)
+            //BuildRotationMatrixWithQuaternions(bFrame.bones[0].alpha, bFrame.bones[0].beta, bFrame.bones[0].gamma, ref rot_mat);
+            Matrix4 currentMatrix = BuildRotationMatrixWithQuaternions(bFrame.bones[0].alpha, bFrame.bones[0].beta, bFrame.bones[0].gamma)
+                * Matrix4.CreateTranslation(bFrame.startX, bFrame.startY, bFrame.startZ);
+
+            matrixStack[matrixStackPtr++] = currentMatrix;
+
+            for (int bi = 0; bi <= boneIndex; bi++)
+            {
+                while (!(bSkeleton.bones[bi].parentBone == joint_stack[jsp]) && jsp > 0)
+                {
+                    matrixStackPtr--;
+                    currentMatrix = matrixStack[matrixStackPtr];
+                    jsp--;
+                }
+                matrixStack[matrixStackPtr++] = currentMatrix;
+
+                //BuildRotationMatrixWithQuaternions(bFrame.bones[bi + itmpbones].alpha,
+                //                                   bFrame.bones[bi + itmpbones].beta,
+                //                                   bFrame.bones[bi + itmpbones].gamma, ref rot_mat);
+                // Pre-multiply to match OpenGL's transform order
+                currentMatrix = BuildRotationMatrixWithQuaternions(bFrame.bones[bi + itmpbones].alpha,
+                                                   bFrame.bones[bi + itmpbones].beta,
+                                                   bFrame.bones[bi + itmpbones].gamma)
+                                * currentMatrix;
+
+                if (bi < boneIndex)
+                {
+                    // Pre-multiply translation
+                    currentMatrix = Matrix4.CreateTranslation(0, 0, bSkeleton.bones[bi].len) * currentMatrix;
+                }
+
+                jsp++;
+                joint_stack[jsp] = bi;
+            }
+
+            return currentMatrix;
+        }
+
+        private int GetClosestBattleBoneModel(BattleSkeleton bSkeleton, BattleFrame bFrame, int boneIndex,
+                                                    int px, int py)
+        {
+            // Get viewport
+            int[] vp = new int[4];
+            GL.GetInteger(GetPName.Viewport, vp);
+            int height = vp[3];
+
+            // Get view and projection matrices from GLRenderer
+            Matrix4 view = GLRenderer.ViewMatrix;
+            Matrix4 projection = GLRenderer.ProjectionMatrix;
+
+            // Create ray from screen coordinates
+            Vector4 viewport = new Vector4(vp[0], vp[1], vp[2], vp[3]);
+            float screenY = height - py;
+
+            // Unproject to create ray
+            OpenTK.Mathematics.Vector3 nearPoint = Unproject(new OpenTK.Mathematics.Vector3(px, screenY, 0.0f), Matrix4.Identity, view, projection, viewport);
+            OpenTK.Mathematics.Vector3 farPoint = Unproject(new OpenTK.Mathematics.Vector3(px, screenY, 1.0f), Matrix4.Identity, view, projection, viewport);
+            OpenTK.Mathematics.Vector3 rayOrigin = nearPoint;
+            OpenTK.Mathematics.Vector3 rayDir = OpenTK.Mathematics.Vector3.Normalize(farPoint - nearPoint);
+
+            // Compute bone transform
+            Matrix4 boneTransform = ComputeBoneTransform(bSkeleton, bFrame, boneIndex);
+
+            // Test each model in the bone
+            int closestModel = -1;
+            float closestDist = float.MaxValue;
+
+            for (int mi = 0; mi < bSkeleton.bones[boneIndex].nModels; mi++)
+            {
+                var model = bSkeleton.bones[boneIndex].Models[mi];
+
+                // Build model transform (pre-multiply to match OpenGL)
+                // Scale, then rotation (ZXY order reversed), then translation, then bone transform
+                Matrix4 modelTransform = Matrix4.CreateScale(model.resizeX, model.resizeY, model.resizeZ)
+                    * Matrix4.CreateRotationZ(MathHelper.DegreesToRadians(model.rotateGamma))
+                    * Matrix4.CreateRotationX(MathHelper.DegreesToRadians(model.rotateAlpha))
+                    * Matrix4.CreateRotationY(MathHelper.DegreesToRadians(model.rotateBeta))
+                    * Matrix4.CreateTranslation(model.repositionX, model.repositionY, model.repositionZ)
+                    * boneTransform;
+
+                if (RayIntersectsModel(rayOrigin, rayDir, model, modelTransform, out float dist))
+                {
+                    if (dist < closestDist)
+                    {
+                        closestDist = dist;
+                        closestModel = mi;
+                    }
+                }
+            }
+
+            return closestModel;
+        }
+
+        /// <summary>
+        /// Tests ray intersection with all models in a battle bone.
+        /// </summary>
+        private bool RayIntersectsBattleBone(OpenTK.Mathematics.Vector3 rayOrigin, OpenTK.Mathematics.Vector3 rayDir,
+                                                     BattleBone bone, Matrix4 boneTransform,
+                                                     out float minDist)
+        {
+            minDist = float.MaxValue;
+            bool hit = false;
+
+            for (int mi = 0; mi < bone.nModels; mi++)
+            {
+                var model = bone.Models[mi];
+                if (model.Polys == null) continue;
+
+                // Build model transform (pre-multiply to match OpenGL)
+                // Scale, then rotation (ZXY order reversed), then translation, then bone transform
+                Matrix4 modelTransform = Matrix4.CreateScale(model.resizeX, model.resizeY, model.resizeZ)
+                    * Matrix4.CreateRotationZ(MathHelper.DegreesToRadians((float)model.rotateGamma))
+                    * Matrix4.CreateRotationX(MathHelper.DegreesToRadians((float)model.rotateAlpha))
+                    * Matrix4.CreateRotationY(MathHelper.DegreesToRadians((float)model.rotateBeta))
+                    * Matrix4.CreateTranslation(model.repositionX, model.repositionY, model.repositionZ)
+                    * boneTransform;
+
+                if (RayIntersectsModel(rayOrigin, rayDir, model, modelTransform, out float dist))
+                {
+                    if (dist < minDist)
+                    {
+                        minDist = dist;
+                        hit = true;
+                    }
+                }
+            }
+
+            return hit;
+        }
+
+        private int GetClosestBattleBone(BattleSkeleton bSkeleton, BattleFrame bFrame, BattleFrame wpFrame, int weaponIndex,
+                                               int px, int py)
+        {
+            // Get viewport
+            int[] vp = new int[4];
+            GL.GetInteger(GetPName.Viewport, vp);
+            int height = vp[3];
+
+            // Get view and projection matrices from GLRenderer
+            Matrix4 view = GLRenderer.ViewMatrix;
+            Matrix4 projection = GLRenderer.ProjectionMatrix;
+
+            // Create ray from screen coordinates
+            Vector4 viewport = new Vector4(vp[0], vp[1], vp[2], vp[3]);
+            float screenY = height - py;
+
+            // Unproject to create ray
+            OpenTK.Mathematics.Vector3 nearPoint = Unproject(new OpenTK.Mathematics.Vector3(px, screenY, 0.0f), Matrix4.Identity, view, projection, viewport);
+            OpenTK.Mathematics.Vector3 farPoint = Unproject(new OpenTK.Mathematics.Vector3(px, screenY, 1.0f), Matrix4.Identity, view, projection, viewport);
+            OpenTK.Mathematics.Vector3 rayOrigin = nearPoint;
+            OpenTK.Mathematics.Vector3 rayDir = OpenTK.Mathematics.Vector3.Normalize(farPoint - nearPoint);
+
+            double[] rot_mat = new double[16];
+            int[] joint_stack = new int[bSkeleton.nBones + 1];
+            Matrix4[] matrixStack = new Matrix4[bSkeleton.nBones + 2];
+            int matrixStackPtr = 0;
+            int jsp = 0;
+
+            joint_stack[jsp] = -1;
+            int itmpbones = bSkeleton.nBones > 1 ? 1 : 0;
+
+            // Build root transform (pre-multiply to match OpenGL)
+            //BuildRotationMatrixWithQuaternions(bFrame.bones[0].alpha, bFrame.bones[0].beta, bFrame.bones[0].gamma, ref rot_mat);
+            Matrix4 currentMatrix = BuildRotationMatrixWithQuaternions(bFrame.bones[0].alpha, bFrame.bones[0].beta, bFrame.bones[0].gamma)
+                * Matrix4.CreateTranslation(bFrame.startX, bFrame.startY, bFrame.startZ);
+
+            matrixStack[matrixStackPtr++] = currentMatrix;
+
+            int closestBone = -1;
+            float closestDist = float.MaxValue;
+
+            for (int bi = 0; bi < bSkeleton.nBones; bi++)
+            {
+                if (bSkeleton.IsBattleLocation)
+                {
+                    // Battle location bones don't have hierarchy
+                    if (RayIntersectsBattleBone(rayOrigin, rayDir, bSkeleton.bones[bi], currentMatrix, out float dist))
+                    {
+                        if (dist < closestDist)
+                        {
+                            closestDist = dist;
+                            closestBone = bi;
+                        }
+                    }
+                }
+                else
+                {
+                    while (!(bSkeleton.bones[bi].parentBone == joint_stack[jsp]) && jsp > 0)
+                    {
+                        matrixStackPtr--;
+                        currentMatrix = matrixStack[matrixStackPtr];
+                        jsp--;
+                    }
+                    matrixStack[matrixStackPtr++] = currentMatrix;
+
+                    //BuildRotationMatrixWithQuaternions(bFrame.bones[bi + itmpbones].alpha,
+                    //                                   bFrame.bones[bi + itmpbones].beta,
+                    //                                   bFrame.bones[bi + itmpbones].gamma,
+                    //                                   ref rot_mat);
+                    // Pre-multiply to match OpenGL's transform order
+                    currentMatrix = BuildRotationMatrixWithQuaternions(bFrame.bones[bi + itmpbones].alpha,
+                                                       bFrame.bones[bi + itmpbones].beta,
+                                                       bFrame.bones[bi + itmpbones].gamma)
+                                  * currentMatrix;
+
+                    if (RayIntersectsBattleBone(rayOrigin, rayDir, bSkeleton.bones[bi], currentMatrix, out float dist))
+                    {
+                        if (dist < closestDist)
+                        {
+                            closestDist = dist;
+                            closestBone = bi;
+                        }
+                    }
+
+                    // Pre-multiply translation
+                    currentMatrix = Matrix4.CreateTranslation(0, 0, bSkeleton.bones[bi].len) * currentMatrix;
+                    jsp++;
+                    joint_stack[jsp] = bi;
+                }
+            }
+
+            // Test weapon if applicable
+            if (ianimWeaponIndex > -1 && bSkeleton.wpModels.Count > 0 && bAnimationsPack.WeaponAnimations.Count > 0)
+            {
+                var wpModel = bSkeleton.wpModels[weaponIndex];
+                if (wpModel.Polys != null)
+                {
+                    // Build weapon transform (pre-multiply to match OpenGL)
+                    //BuildRotationMatrixWithQuaternions(wpFrame.bones[0].alpha, wpFrame.bones[0].beta, wpFrame.bones[0].gamma, ref rot_mat);
+                    Matrix4 wpTransform = BuildRotationMatrixWithQuaternions(wpFrame.bones[0].alpha,
+                                            wpFrame.bones[0].beta, wpFrame.bones[0].gamma)
+                        * Matrix4.CreateTranslation(wpFrame.startX, wpFrame.startY, wpFrame.startZ);
+
+                    // Apply model's local transforms (scale, rotation, translation in reverse order)
+                    wpTransform = Matrix4.CreateScale(wpModel.resizeX, wpModel.resizeY, wpModel.resizeZ)
+                        * Matrix4.CreateRotationZ(MathHelper.DegreesToRadians(wpModel.rotateGamma))
+                        * Matrix4.CreateRotationX(MathHelper.DegreesToRadians(wpModel.rotateAlpha))
+                        * Matrix4.CreateRotationY(MathHelper.DegreesToRadians(wpModel.rotateBeta))
+                        * Matrix4.CreateTranslation(wpModel.repositionX, wpModel.repositionY, wpModel.repositionZ)
+                        * wpTransform;
+
+                    if (RayIntersectsModel(rayOrigin, rayDir, wpModel, wpTransform, out float dist))
+                    {
+                        if (dist < closestDist)
+                        {
+                            closestDist = dist;
+                            closestBone = bSkeleton.nBones; // Weapon is indexed after all bones
+                        }
+                    }
+                }
+            }
+
+            return closestBone;
+        }
+
+        private static int WriteSkeleton(string strFileName, bool compileMultiPBones)
+        {
+            Vector3 p_min = new Vector3();
+            Vector3 p_max = new Vector3();
+            BattleFrame tmpwpFrame;
+
+            int isaveSkeletonResult = 0;
+
+            try
+            {
+                switch (modelType)
+                {
+                    case ModelType.K_HRC_SKELETON:
+                        ComputeFieldBoundingBox(fSkeleton, fAnimation.frames[iCurrentFrameScroll], ref p_min, ref p_max);
+
+                        SetCameraAroundModel(ref p_min, ref p_max, 0, 0, -2 * ComputeSceneRadius(p_min, p_max),
+                                             0, 0, 0, 1, 1, 1);
+
+                        SetLights();
+
+                        ApplyFieldChanges(ref fSkeleton, fAnimation.frames[iCurrentFrameScroll], compileMultiPBones);
+
+                        WriteFieldSkeleton(ref fSkeleton, strFileName);
+                        //  WriteFieldAnimation(fAnimation, saveFile.FileName);
+                        CreateDListsFromFieldSkeleton(ref fSkeleton);
+
+                        isaveSkeletonResult = 1;
+                        break;
+
+                    case ModelType.K_AA_SKELETON:
+                    case ModelType.K_MAGIC_SKELETON:
+                        if (bSkeleton.IsBattleLocation && ianimIndex > 0) ianimIndex = 0;
+
+                        ComputeBattleBoundingBox(bSkeleton, bAnimationsPack.SkeletonAnimations[ianimIndex].frames[iCurrentFrameScroll], ref p_min, ref p_max);
+
+                        SetCameraAroundModel(ref p_min, ref p_max, 0, 0, -2 * ComputeSceneRadius(p_min, p_max),
+                                             0, 0, 0, 1, 1, 1);
+
+                        SetLights();
+
+                        tmpwpFrame = new BattleFrame();
+                        if (bSkeleton.nsWeaponsAnims > 0) tmpwpFrame = bAnimationsPack.WeaponAnimations[0].frames[0];
+
+                        ApplyBattleChanges(ref bSkeleton, bAnimationsPack.SkeletonAnimations[0].frames[0], tmpwpFrame);
+
+                        if (modelType == ModelType.K_AA_SKELETON)
+                        {
+                            // Battle model (*AA)
+                            WriteBattleSkeleton(ref bSkeleton, strFileName);
+                        }
+                        else
+                        {
+                            // Magic model (*.D)
+                            WriteMagicSkeleton(ref bSkeleton, strFileName);
+                        }
+
+                        //  WriteBattleAnimationsPack(bAnimationsPack, strFileNameAnimationsPack);
+                        //  CheckWriteBattleAnimationsPack(bAnimationsPack, strFileNameAnimationsPack);
+                        CreateDListsFromBattleSkeleton(ref bSkeleton);
+
+                        isaveSkeletonResult = 1;
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                strGlobalExceptionMessage = ex.Message;
+
+                isaveSkeletonResult = -1;
+            }
+
+            return isaveSkeletonResult;
+        }
+
+        private static int WritePModel(string strFileName)
+        {
+            Vector3 p_min = new Vector3();
+            Vector3 p_max = new Vector3();
+
+            int isaveModelResult = 0;
+
+            try
+            {
+                switch (modelType)
+                {
+                    case ModelType.K_P_FIELD_MODEL:
+                    case ModelType.K_P_BATTLE_MODEL:
+                    case ModelType.K_P_MAGIC_MODEL:
+                    case ModelType.K_3DS_MODEL:
+                        GL.MatrixMode(MatrixMode.Modelview);
+                        GL.PushMatrix();
+
+                        SetCameraModelViewQuat(fPModel.repositionX, fPModel.repositionY, fPModel.repositionZ,
+                                               fPModel.rotationQuaternion,
+                                               fPModel.resizeX, fPModel.resizeY, fPModel.resizeZ);
+
+                        ApplyPChanges(ref fPModel, Path.GetExtension(strFileName).ToUpper() != ".P");
+
+                        ComputePModelBoundingBox(fPModel, ref p_min, ref p_max);
+                        SetCameraAroundModel(ref p_min, ref p_max,
+                                             0, 0, -2 * ComputeSceneRadius(p_min, p_max),
+                                             0, 0, 0, 1, 1, 1);
+
+                        SetLights();
+
+                        if (GL.IsEnabled(EnableCap.Lighting)) ApplyCurrentVColors(ref fPModel);
+
+                        GL.PopMatrix();
+                        WriteGlobalPModel(ref fPModel, strFileName);
+                        CreateDListsFromPModel(ref fPModel);
+
+                        isaveModelResult = 1;
+                        break;
+                }
+            }
+            catch
+            {
+                isaveModelResult = -1;
+            }
+
+            return isaveModelResult;
+        }
     }
 }
 

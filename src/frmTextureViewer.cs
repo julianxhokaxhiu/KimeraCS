@@ -1,25 +1,17 @@
 ﻿using System;
-using System.Drawing;
-using System.Windows.Forms;
-using System.Drawing.Drawing2D;
 using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
-using System.ComponentModel;
-using System.Data;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using System.Windows.Forms;
+using KimeraCS.Core;
 
 namespace KimeraCS
 {
-    using static FrmSkeletonEditor;
-
-    using static FF7Skeleton;
     using static FF7FieldRSDResource;
     using static FF7PModel;
-
-    using static Utils;
-    using static GDI32;
+    using static FF7Skeleton;
+    using static FrmSkeletonEditor;
 
     public partial class FrmTextureViewer : Form
     {
@@ -38,26 +30,26 @@ namespace KimeraCS
 
         readonly private FrmSkeletonEditor frmSkelEdit;
 
-        public const int I_MAXNUMGROUPS = 128;
-        public const int I_TEXTURECOORDVIEWMINSIZE = 512;
-        public const int I_WINDOWWIDTHBORDER = 24;
-        public const int I_WINDOWHEIGHTBORDER = 44;
-        public const int I_RADIUS = 3;
+        private const int I_MAXNUMGROUPS = 128;
+        private const int I_TEXTURECOORDVIEWMINSIZE = 512;
+        private const int I_WINDOWWIDTHBORDER = 24;
+        private const int I_WINDOWHEIGHTBORDER = 44;
+        private const int I_RADIUS = 3;
 
-        public PModel TexViewModel;
+        private PModel TexViewModel;
 
-        public int iTCWidth, iTCHeight;
+        private int iTCWidth, iTCHeight;
 
         // UV Coordinates movement with mouse structs
-        public List<STUVXYCoord> lstUVXYCoords;
+        private List<STUVXYCoord> lstUVXYCoords;
         bool bFoundXYCoord;
         bool bMouseLeftClicked;
         bool bLoadingTextureViewer;
         int localXYPointIdx, localGroupIdx;
 
-        public bool shiftPressedQ;
-        public int iPosXClicked;
-        public int iPosYClicked;
+        private bool shiftPressedQ;
+        private int iPosXClicked;
+        private int iPosYClicked;
         Cursor Hand, HandPlus;
 
 
@@ -79,7 +71,7 @@ namespace KimeraCS
         // Create the ToolTip and associate with the Form container.
         readonly ToolTip toolTip1 = new ToolTip();
 
-        public void DefineToolTips()
+        private void DefineToolTips()
         {
             // Set up the delays for the ToolTip.
             toolTip1.AutoPopDelay = 1000;
@@ -96,7 +88,7 @@ namespace KimeraCS
             toolTip1.SetToolTip(btnZoomOut, "Zoom Out");
         }
 
-        public bool NormalizeTextureCoordinates(int iGroupIdx)
+        private bool NormalizeTextureCoordinates(int iGroupIdx)
         {
             int iVertCounter;
 
@@ -104,15 +96,15 @@ namespace KimeraCS
                  iVertCounter < TexViewModel.Groups[iGroupIdx].offsetTex +
                                 TexViewModel.Groups[iGroupIdx].numVert; iVertCounter++)
             {
-                if (TexViewModel.TexCoords[iVertCounter].x > 1.0f || TexViewModel.TexCoords[iVertCounter].x < 0.0f ||
-                    TexViewModel.TexCoords[iVertCounter].y > 1.0f || TexViewModel.TexCoords[iVertCounter].y < 0.0f)
+                if (TexViewModel.TexCoords[iVertCounter].X > 1.0f || TexViewModel.TexCoords[iVertCounter].X < 0.0f ||
+                    TexViewModel.TexCoords[iVertCounter].Y > 1.0f || TexViewModel.TexCoords[iVertCounter].Y < 0.0f)
                     return true;
             }
 
             return false;
         }
 
-        public void PrepareUVXYCoords()
+        private void PrepareUVXYCoords()
         {
             int iGroupIdx, iVertCounter, iTexID;
             float fU, fV;
@@ -149,8 +141,8 @@ namespace KimeraCS
                              iVertCounter < TexViewModel.Groups[iGroupIdx].offsetTex +
                                             TexViewModel.Groups[iGroupIdx].numVert; iVertCounter++)
                         {
-                            fU = TexViewModel.TexCoords[iVertCounter].x;
-                            fV = TexViewModel.TexCoords[iVertCounter].y;
+                            fU = TexViewModel.TexCoords[iVertCounter].X;
+                            fV = TexViewModel.TexCoords[iVertCounter].Y;
 
                             if (bNeedNormalize)
                             {
@@ -240,9 +232,9 @@ namespace KimeraCS
             bLoadingTextureViewer = false;
         }
 
-        public void DrawUVs()
+        private void DrawUVs()
         {
-            IntPtr hTmpBMP = IntPtr.Zero;
+            Bitmap hTmpBMP = null;
 
             int iGroupIdx, iPolyIdx, iVertCounter, iWidth, iHeight, iTexID;
             Point[] pointTriPoly = new Point[4];
@@ -251,17 +243,17 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
-                    hTmpBMP = fSkeleton.bones[SelectedBone].fRSDResources[SelectedBonePiece].textures[iTexID].HBMP;
+                case ModelType.K_HRC_SKELETON:
+                    hTmpBMP = fSkeleton.bones[SelectedBone].fRSDResources[SelectedBonePiece].textures[iTexID].bitmap;
 
                     iTCWidth = fSkeleton.bones[SelectedBone].fRSDResources[SelectedBonePiece].textures[iTexID].width;
                     iTCHeight = fSkeleton.bones[SelectedBone].fRSDResources[SelectedBonePiece].textures[iTexID].height;
 
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
-                    hTmpBMP = bSkeleton.textures[iTexID].HBMP;
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
+                    hTmpBMP = bSkeleton.textures[iTexID].bitmap;
 
                     iTCWidth = bSkeleton.textures[iTexID].width;
                     iTCHeight = bSkeleton.textures[iTexID].height;
@@ -273,14 +265,14 @@ namespace KimeraCS
                 //    {
                 //        hTmpBMP = bSkeleton.textures[bSkeleton.wpModels[frmSkelEdit.cbWeapon.SelectedIndex].Groups[0].texID].HBMP;
 
-                //        iTCWidth = bSkeleton.textures[bSkeleton.wpModels[frmSkelEdit.cbWeapon.SelectedIndex].Groups[0].texID].width;
+                //        iTCWidth = bSkeleton.textures[bSkeleton.wpModels[frmSkelEdit.cbWeapon.SelectedIndex].Groups[0].texID].Width;
                 //        iTCHeight = bSkeleton.textures[bSkeleton.wpModels[frmSkelEdit.cbWeapon.SelectedIndex].Groups[0].texID].height;
                 //    }
                 //    else
                 //    {
                 //        hTmpBMP = bSkeleton.textures[iTexID].HBMP;
 
-                //        iTCWidth = bSkeleton.textures[iTexID].width;
+                //        iTCWidth = bSkeleton.textures[iTexID].Width;
                 //        iTCHeight = bSkeleton.textures[iTexID].height;
                 //    }
 
@@ -290,7 +282,7 @@ namespace KimeraCS
                 //case K_MAGIC_SKELETON:
                 //    hTmpBMP = bSkeleton.textures[iTexID].HBMP;
 
-                //    iTCWidth = bSkeleton.textures[iTexID].width;
+                //    iTCWidth = bSkeleton.textures[iTexID].Width;
                 //    iTCHeight = bSkeleton.textures[iTexID].height;
                 //    break;
             }
@@ -307,7 +299,7 @@ namespace KimeraCS
                 g.PixelOffsetMode = PixelOffsetMode.Half;
                 g.InterpolationMode = InterpolationMode.NearestNeighbor;
 
-                g.DrawImage(Image.FromHbitmap(hTmpBMP), 0, 0, iWidth, iHeight);
+                g.DrawImage(hTmpBMP, 0, 0, iWidth, iHeight);
 
                 g.PixelOffsetMode = PixelOffsetMode.None;
                 g.InterpolationMode = InterpolationMode.Default ;
@@ -406,13 +398,13 @@ namespace KimeraCS
             // Commit the previous update to the original model
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     tmpfRSDResource = CopyRSDResource(fSkeleton.bones[SelectedBone].fRSDResources[SelectedBonePiece]);
                     tmpfRSDResource.Model.TexCoords = TexViewModel.TexCoords;
                     fSkeleton.bones[SelectedBone].fRSDResources[SelectedBonePiece] = CopyRSDResource(tmpfRSDResource);
                     break;
 
-                case K_AA_SKELETON:
+                case ModelType.K_AA_SKELETON:
                     if (bSkeleton.wpModels.Count > 0 && SelectedBone == bSkeleton.nBones)
                     {
                         bSkeleton.wpModels[frmSkelEdit.cbWeapon.SelectedIndex] = CopyPModel(TexViewModel);
@@ -426,7 +418,7 @@ namespace KimeraCS
                     }
                     break;
 
-                case K_MAGIC_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     tmpPModel = CopyPModel(bSkeleton.bones[SelectedBone].Models[SelectedBonePiece]);
                     tmpPModel.TexCoords = TexViewModel.TexCoords;
                     bSkeleton.bones[SelectedBone].Models[SelectedBonePiece] = CopyPModel(tmpPModel);
@@ -562,7 +554,7 @@ namespace KimeraCS
             }
         }
 
-        public void ChangeTexCoordViewSize()
+        private void ChangeTexCoordViewSize()
         {
             int iWidth, iHeight, iTexID, iTexSize;
             float fAspectRatio, fWidth, fHeight;
@@ -573,13 +565,13 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     iWidth = fSkeleton.bones[SelectedBone].fRSDResources[SelectedBonePiece].textures[iTexID].width;
                     iHeight = fSkeleton.bones[SelectedBone].fRSDResources[SelectedBonePiece].textures[iTexID].height;
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     iWidth = bSkeleton.textures[iTexID].width;
                     iHeight = bSkeleton.textures[iTexID].height;
                     break;
@@ -587,19 +579,19 @@ namespace KimeraCS
                     //case K_AA_SKELETON:
                     //    if (bSkeleton.wpModels.Count > 0 && SelectedBone == bSkeleton.nBones)
                     //    {
-                    //        iWidth = bSkeleton.textures[bSkeleton.wpModels[frmSkelEdit.cbWeapon.SelectedIndex].Groups[0].texID].width;
+                    //        iWidth = bSkeleton.textures[bSkeleton.wpModels[frmSkelEdit.cbWeapon.SelectedIndex].Groups[0].texID].Width;
                     //        iHeight = bSkeleton.textures[bSkeleton.wpModels[frmSkelEdit.cbWeapon.SelectedIndex].Groups[0].texID].height;
                     //    }
                     //    else
                     //    {
-                    //        iWidth = bSkeleton.textures[iTexID].width;
+                    //        iWidth = bSkeleton.textures[iTexID].Width;
                     //        iHeight = bSkeleton.textures[iTexID].height;
                     //    }
 
                     //    break;
 
                     //case K_MAGIC_SKELETON:
-                    //    iWidth = bSkeleton.textures[iTexID].width;
+                    //    iWidth = bSkeleton.textures[iTexID].Width;
                     //    iHeight = bSkeleton.textures[iTexID].height;
                     //    break;
             }
@@ -662,7 +654,7 @@ namespace KimeraCS
             this.Left = (Screen.PrimaryScreen.WorkingArea.Width - iWidth) / 2;
         }
 
-        public void ChangeZoomButtons()
+        private void ChangeZoomButtons()
         {
             if (frmSkelEdit.iTexCoordViewerScale == 1) btnZoomOut.Enabled = false;
             else btnZoomOut.Enabled = true;
@@ -701,7 +693,7 @@ namespace KimeraCS
             DrawUVs();
         }
 
-        public bool FoundXYPosMouse(int X, int Y)
+        private bool FoundXYPosMouse(int X, int Y)
         {
             localGroupIdx = 0;
 
@@ -730,7 +722,7 @@ namespace KimeraCS
         }
 
 
-        public void UpdateXYCoords()
+        private void UpdateXYCoords()
         {
             int iGroupIdx, iTexID, iVertCounter, iWidth, iHeight;
 
@@ -746,9 +738,9 @@ namespace KimeraCS
                 {
                     for (iVertCounter = 0; iVertCounter < TexViewModel.Groups[iGroupIdx].numVert; iVertCounter++)
                     {
-                        TexViewModel.TexCoords[TexViewModel.Groups[iGroupIdx].offsetTex + iVertCounter].x =
+                        TexViewModel.TexCoords[TexViewModel.Groups[iGroupIdx].offsetTex + iVertCounter].X =
                                        lstUVXYCoords[iGroupIdx].XYCoords[iVertCounter].x / iWidth;
-                        TexViewModel.TexCoords[TexViewModel.Groups[iGroupIdx].offsetTex + iVertCounter].y =
+                        TexViewModel.TexCoords[TexViewModel.Groups[iGroupIdx].offsetTex + iVertCounter].Y =
                                        lstUVXYCoords[iGroupIdx].XYCoords[iVertCounter].y / iHeight;
                     }
                 }

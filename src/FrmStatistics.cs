@@ -1,25 +1,18 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
-using System.Drawing;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows.Forms;
+using KimeraCS.Core;
 
 namespace KimeraCS
 {
-
     using static FF7Skeleton;
-
     using static FileTools;
     using static Utils;
 
     public partial class FrmStatistics : Form
     {
 
-        public static string strFileName;
+        private static string strFileName;
 
         public FrmStatistics()
         {
@@ -39,7 +32,7 @@ namespace KimeraCS
             switch (modelType)
             {
                 // FIELD SKELETON
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     strFileName = fSkeleton.fileName + ".TXT";
 
                     rtbStats.Text = "Field Model:\t\t" + fSkeleton.fileName + "\n";
@@ -151,12 +144,12 @@ namespace KimeraCS
                     break;
 
                 // BATTLE/MAGIC SKELETON
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     strFileName = bSkeleton.fileName;
 
                     // Put battle model type
-                    if (modelType == K_MAGIC_SKELETON)
+                    if (modelType == ModelType.K_MAGIC_SKELETON)
                         rtbStats.Text = "Magic Model:";
                     else if (bSkeleton.IsBattleLocation)
                         rtbStats.Text = "Battle Model (Location):";

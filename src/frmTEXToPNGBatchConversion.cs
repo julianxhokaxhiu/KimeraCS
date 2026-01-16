@@ -1,26 +1,24 @@
 ﻿using System;
 using System.Text.RegularExpressions;
-using System.Collections.Generic;
 using System.IO;
-using System.ComponentModel;
 using System.Data;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using KimeraCS.Core;
 
 namespace KimeraCS
 {
-    using static Utils;
     using static FF7TEXTexture;
     using static FileTools;
+    using static Utils;
 
     public partial class FrmTEXToPNGBatchConversion : Form
     {
 
-        public bool bCancelPressed;
+        private bool bCancelPressed;
 
         public FrmTEXToPNGBatchConversion()
         {
@@ -50,6 +48,28 @@ namespace KimeraCS
 
         private void BtnPath_Click(object sender, EventArgs e)
         {
+            DialogResult result;
+            string path;
+
+            using (var folderDialog = new FolderBrowserDialog())
+            {
+                folderDialog.Description =
+                    "Select the source path from where to search the .TEX files:";
+                result = folderDialog.ShowDialog();
+                path = folderDialog.SelectedPath;
+            }
+
+            if (result == DialogResult.OK)
+            {
+                if (!string.IsNullOrEmpty(path))
+                {
+                    // Put Global path.
+                    strGlobalPathTEX2PNGBatch = path;
+                    txtTEX2PNGBatchPath.Text = path;
+                }
+            }
+
+            /* The Tmr function crashes so I'm removing it
             FolderBrowserDialogEX fbdTEXBatchPath = new FolderBrowserDialogEX();
 
             // We must select the directory from where to read the files.
@@ -84,7 +104,7 @@ namespace KimeraCS
                 }
             }
 
-            fbdTEXBatchPath.Dispose();
+            fbdTEXBatchPath.Dispose();*/
         }
 
         private void BtnGo_Click(object sender, EventArgs e)
@@ -121,13 +141,13 @@ namespace KimeraCS
             }
         }
 
-        public void ActivateSettings()
+        private void ActivateSettings()
         {
             gbSettings.Enabled = true;
             gbProgress.Enabled = false;
         }
 
-        public static Bitmap PutPixelDataIntoBitmap32ARGB(TEX inTEX, bool bFlipVert)
+        private static Bitmap PutPixelDataIntoBitmap32ARGB(TEX inTEX, bool bFlipVert)
         {
             DirectBitmap tmpDBMP = new DirectBitmap(inTEX.width, inTEX.height);
             int i, iBMPValue, iBMPByteLength, iR, iG, iB, iA;
@@ -175,7 +195,7 @@ namespace KimeraCS
             return tmpDBMP.Bitmap;
         }
 
-        public string GetOutputPNGFileName(string strTEXFile, bool chkFFNXAALINaming)
+        private string GetOutputPNGFileName(string strTEXFile, bool chkFFNXAALINaming)
         {
             string strGetPNGFileNameResult;
 
@@ -326,7 +346,7 @@ namespace KimeraCS
             return strGetPNGFileNameResult;
         }
 
-        public async void ProcessTEX2PNGBatch(string strMainPath)
+        private async void ProcessTEX2PNGBatch(string strMainPath)
         {
             int iCounter;
             TEX tmpTEX;

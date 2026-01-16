@@ -1,29 +1,20 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Drawing;
 using System.Runtime.InteropServices;
-using System.Windows.Forms;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using OpenTK.Graphics.OpenGL;
+using OpenTK.Mathematics;
 
-namespace KimeraCS
+namespace KimeraCS.Core
 {
-
-    using Defines;
-
-    using static FrmPEditor;
+    using Rendering;
 
     using static FF7Skeleton;
-
-    using static ModelDrawing;
-
     using static Utils;
-    using static OpenGL32;
-    using static FileTools;
 
-    public class FF7PModel
+    public static class FF7PModel
     {
 
         public const int PPOLY_TAG2 = 0xCFCEA00;  //217901568
@@ -185,7 +176,7 @@ namespace KimeraCS
             public float repGroupX, repGroupY, repGroupZ;
             public float rszGroupX, rszGroupY, rszGroupZ;
             public float rotGroupAlpha, rotGroupBeta, rotGroupGamma;
-            public Quaternion rotationQuaternionGroup;
+            public Quaterniond rotationQuaternionGroup;
             public int DListNum;
             public bool HiddenQ;           // Hidden groups aren't rendered and can't be changed _
                                            // save for the basic geometrical transformations(rotation, scaling and panning),
@@ -210,10 +201,10 @@ namespace KimeraCS
         {
             public string fileName;
             public PHeader Header;
-            public Point3D[] Verts;
-            public Point3D[] Normals;
-            public Point3D[] XYZ;
-            public Point2D[] TexCoords;
+            public Vector3[] Verts;
+            public Vector3[] Normals;
+            public Vector3[] XYZ;
+            public Vector2[] TexCoords;
             public Color[] Vcolors;
             public Color[] Pcolors;
             public PEdge[] Edges;
@@ -226,14 +217,15 @@ namespace KimeraCS
             public float repositionX, repositionY, repositionZ;
             public float resizeX, resizeY, resizeZ;
             public float rotateAlpha, rotateBeta, rotateGamma;
-            public Quaternion rotationQuaternion;
+            public Quaterniond rotationQuaternion;
             public float diameter;
             public int DListNum;
 
         }
 
 
-        public static void LoadPModel(ref PModel Model, string strPFolder, string strPFileName, bool bComputeNormals)
+        public static void LoadPModel(ref PModel Model, string strPFolder, string strPFileName,
+                                      bool bComputeNormals, bool repairPolys, bool removeTextureCoords)
         {
             byte[] fileBuffer;
             long fileBufferPos = 0;
@@ -244,7 +236,8 @@ namespace KimeraCS
             if (!File.Exists(strPFullFileName))
             {
                 //  Debug.Print fileName
-                throw new FileNotFoundException("Error opening .P Model " + strPFileName + " file.");
+                throw new PFileNotFoundException("Error opening .P Model " + strPFileName + " file.",
+                                                 strPFileName);
             }
 
             // Read All P Model file into memory
@@ -266,17 +259,17 @@ namespace KimeraCS
             }
 
             // Verts
-            Model.Verts = new Point3D[Model.Header.numVerts];
+            Model.Verts = new Vector3[Model.Header.numVerts];
             ReadPVerts(fileBuffer, ref fileBufferPos, Model.Header.numVerts, ref Model.Verts);
 
             // Normals
-            Model.Normals = new Point3D[Model.Header.numNormals];
+            Model.Normals = new Vector3[Model.Header.numNormals];
             ReadPNormals(fileBuffer, ref fileBufferPos, Model.Header.numNormals, ref Model.Normals);
 
             // TryVerts
             if (Model.Header.numXYZ > 0)
             {
-                Model.XYZ = new Point3D[Model.Header.numXYZ];
+                Model.XYZ = new Vector3[Model.Header.numXYZ];
                 ReadPXYZ(fileBuffer, ref fileBufferPos, Model.Header.numXYZ, ref Model.XYZ);
             }
             //else
@@ -286,7 +279,7 @@ namespace KimeraCS
             //}
 
             // Texture Coordinates
-            Model.TexCoords = new Point2D[Model.Header.numTexCs];
+            Model.TexCoords = new Vector2[Model.Header.numTexCs];
             ReadPTexCoords(fileBuffer, ref fileBufferPos, Model.Header.numTexCs, ref Model.TexCoords);
 
             //  Vertex Colors
@@ -329,10 +322,10 @@ namespace KimeraCS
             Model.rotateBeta = 0;
             Model.rotateGamma = 0;
 
-            Model.rotationQuaternion.x = 0;
-            Model.rotationQuaternion.y = 0;
-            Model.rotationQuaternion.z = 0;
-            Model.rotationQuaternion.w = 1;
+            Model.rotationQuaternion.X = 0;
+            Model.rotationQuaternion.Y = 0;
+            Model.rotationQuaternion.Z = 0;
+            Model.rotationQuaternion.W = 1;
 
             Model.repositionX = 0;
             Model.repositionY = 0;
@@ -341,11 +334,11 @@ namespace KimeraCS
 
             Model.DListNum = 0;
 
-            RepairGroups(ref Model);
+            RepairGroups(ref Model, removeTextureCoords);
             AssignRealGID(ref Model);
             //CheckModelConsistency(ref Model);
 
-            if (!bDontCheckRepairPolys) RepairPolys(ref Model);
+            if (repairPolys) RepairPolys(ref Model);
 
             KillUnusedVertices(ref Model);
             ComputeBoundingBox(ref Model);
@@ -375,9 +368,7 @@ namespace KimeraCS
 
                     if (Header.version != 1 || Header.off04 != 1)
                     {
-                        MessageBox.Show("The file header of the P file " + fileName + " is not correct.",
-                                        "Error");
-                        return 0;
+                        throw new FileFormatException("The file header of the P file " + Path.GetFileName(fileName) + " is not correct.");
                     }
 
                     Header.vertexColor = memReader.ReadInt32();
@@ -406,7 +397,7 @@ namespace KimeraCS
             return 1;
         }
 
-        public static void ReadPVerts(byte[] fileBuffer, ref long pos, long numVerts, ref Point3D[] Verts)
+        public static void ReadPVerts(byte[] fileBuffer, ref long pos, long numVerts, ref Vector3[] Verts)
         {
             using (var fileMemory = new MemoryStream(fileBuffer))
             {
@@ -416,9 +407,9 @@ namespace KimeraCS
 
                     for (var i = 0; i < numVerts; i++)
                     {
-                        Verts[i].x = memReader.ReadSingle();
-                        Verts[i].y = memReader.ReadSingle();
-                        Verts[i].z = memReader.ReadSingle();
+                        Verts[i].X = memReader.ReadSingle();
+                        Verts[i].Y = memReader.ReadSingle();
+                        Verts[i].Z = memReader.ReadSingle();
                     }
 
                     pos = memReader.BaseStream.Position;
@@ -426,7 +417,7 @@ namespace KimeraCS
             }
         }
 
-        public static void ReadPNormals(byte[] fileBuffer, ref long pos, long numNormals, ref Point3D[] Normals)
+        public static void ReadPNormals(byte[] fileBuffer, ref long pos, long numNormals, ref Vector3[] Normals)
         {
             using (var fileMemory = new MemoryStream(fileBuffer))
             {
@@ -438,9 +429,9 @@ namespace KimeraCS
                     {
                         for (var i = 0; i < numNormals; i++)
                         {
-                            Normals[i].x = memReader.ReadSingle();
-                            Normals[i].y = memReader.ReadSingle();
-                            Normals[i].z = memReader.ReadSingle();
+                            Normals[i].X = memReader.ReadSingle();
+                            Normals[i].Y = memReader.ReadSingle();
+                            Normals[i].Z = memReader.ReadSingle();
                         }
                     }
 
@@ -449,7 +440,7 @@ namespace KimeraCS
             }
         }
 
-        public static void ReadPXYZ(byte[] fileBuffer, ref long pos, long numTryVerts, ref Point3D[] TryVerts)
+        public static void ReadPXYZ(byte[] fileBuffer, ref long pos, long numTryVerts, ref Vector3[] TryVerts)
         {
             using (var fileMemory = new MemoryStream(fileBuffer))
             {
@@ -459,9 +450,9 @@ namespace KimeraCS
 
                     for (var i = 0; i < numTryVerts; i++)
                     {
-                        TryVerts[i].x = memReader.ReadSingle();
-                        TryVerts[i].y = memReader.ReadSingle();
-                        TryVerts[i].z = memReader.ReadSingle();
+                        TryVerts[i].X = memReader.ReadSingle();
+                        TryVerts[i].Y = memReader.ReadSingle();
+                        TryVerts[i].Z = memReader.ReadSingle();
                     }
 
                     pos = memReader.BaseStream.Position;
@@ -469,7 +460,7 @@ namespace KimeraCS
             }
         }
 
-        public static void ReadPTexCoords(byte[] fileBuffer, ref long pos, long numTexCs, ref Point2D[] TexCoordinates)
+        public static void ReadPTexCoords(byte[] fileBuffer, ref long pos, long numTexCs, ref Vector2[] TexCoordinates)
         {
             using (var fileMemory = new MemoryStream(fileBuffer))
             {
@@ -481,8 +472,8 @@ namespace KimeraCS
                     {
                         for (var i = 0; i < numTexCs; i++)
                         {
-                            TexCoordinates[i].x = memReader.ReadSingle();
-                            TexCoordinates[i].y = memReader.ReadSingle();
+                            TexCoordinates[i].X = memReader.ReadSingle();
+                            TexCoordinates[i].Y = memReader.ReadSingle();
                         }
 
                         pos = memReader.BaseStream.Position;
@@ -649,7 +640,7 @@ namespace KimeraCS
                         Groups[i].rotGroupBeta = 0;
                         Groups[i].rotGroupGamma = 0;
 
-                        Groups[i].rotationQuaternionGroup = new Quaternion() { x = 0, y = 0, z = 0, w = 1 };
+                        Groups[i].rotationQuaternionGroup = new Quaterniond(0, 0, 0, 1);
 
                         Groups[i].DListNum = -1;
                         Groups[i].HiddenQ = false;
@@ -875,13 +866,14 @@ namespace KimeraCS
 
                 CheckModelConsistency(ref Model);
             }
-            catch
+            catch (Exception ex)
             {
-                MessageBox.Show("Error merging " + Model.fileName + " with " + inModel.fileName + "!!!", "Error", MessageBoxButtons.OK);
+                throw new Exception("Error merging " + Model.fileName + " with " + inModel.fileName + ".", ex);
             }
         }
 
-        public static void MergeGroupsIntoOne(PModel inPModel, out PModel outPModel, bool bIncludeTextures)
+        public static void MergeGroupsIntoOne(PModel inPModel, out PModel outPModel,
+                                              bool bIncludeTextures, bool removeTextureCoords)
         {
             int iGroupIdx;
 
@@ -904,7 +896,7 @@ namespace KimeraCS
                 {
                     if (inPModel.Groups[iGroupIdx].texFlag == 1)
                     {
-                        RemoveGroup(ref inPModel, iGroupIdx);
+                        RemoveGroup(ref inPModel, iGroupIdx, removeTextureCoords);
                         iGroupIdx--;
                     }
                 }
@@ -922,7 +914,7 @@ namespace KimeraCS
             outPModel.Header.vertexColor = inPModel.Header.vertexColor;
 
             outPModel.Header.numVerts = inPModel.Header.numVerts;
-            outPModel.Verts = new Point3D[inPModel.Header.numVerts];
+            outPModel.Verts = new Vector3[inPModel.Header.numVerts];
             Array.Copy(inPModel.Verts, outPModel.Verts, inPModel.Header.numVerts);
 
             outPModel.Header.numPolys = inPModel.Header.numPolys;
@@ -940,7 +932,7 @@ namespace KimeraCS
             {
                 // We will avoid Texture Coordinates
                 outPModel.Header.numTexCs = inPModel.Header.numTexCs;
-                outPModel.TexCoords = new Point2D[inPModel.Header.numTexCs];
+                outPModel.TexCoords = new Vector2[inPModel.Header.numTexCs];
                 Array.Copy(inPModel.TexCoords, outPModel.TexCoords, inPModel.Header.numTexCs);
 
                 outPModel.Groups[0].polyType = 2;
@@ -1048,34 +1040,43 @@ namespace KimeraCS
             }
         }
 
-        public static void ComputePModelBoundingBox(PModel Model, ref Point3D p_min, ref Point3D p_max)
+        public static void ComputePModelBoundingBox(PModel Model, ref Vector3 p_min, ref Vector3 p_max)
         {
-            Point3D p_min_aux = new Point3D();
-            Point3D p_max_aux = new Point3D();
-            double[] MV_matrix = new double[16];
+            Vector3 p_min_aux = new Vector3();
+            Vector3 p_max_aux = new Vector3();
 
-            glMatrixMode(GLMatrixModeList.GL_MODELVIEW);
-            glPushMatrix();
-            glLoadIdentity();
+            p_min_aux.X = Model.BoundingBox.min_x;
+            p_min_aux.Y = Model.BoundingBox.min_y;
+            p_min_aux.Z = Model.BoundingBox.min_z;
 
-            p_min_aux.x = Model.BoundingBox.min_x;
-            p_min_aux.y = Model.BoundingBox.min_y;
-            p_min_aux.z = Model.BoundingBox.min_z;
+            p_max_aux.X = Model.BoundingBox.max_x;
+            p_max_aux.Y = Model.BoundingBox.max_y;
+            p_max_aux.Z = Model.BoundingBox.max_z;
 
-            p_max_aux.x = Model.BoundingBox.max_x;
-            p_max_aux.y = Model.BoundingBox.max_y;
-            p_max_aux.z = Model.BoundingBox.max_z;
+            // Build transformation matrix using pure math (no GL state)
+            Matrix4 modelMatrix = CreateModelViewMatrix(
+                Model.repositionX, Model.repositionY, Model.repositionZ,
+                Model.rotateAlpha, Model.rotateBeta, Model.rotateGamma,
+                Model.resizeX, Model.resizeY, Model.resizeZ);
 
-            ConcatenateCameraModelView(Model.repositionX, Model.repositionY, Model.repositionZ,
-                                       Model.rotateAlpha, Model.rotateBeta, Model.rotateGamma,
-                                       Model.resizeX, Model.resizeY, Model.resizeZ);
-
-            glGetDoublev((uint)GLCapability.GL_MODELVIEW_MATRIX, MV_matrix);
+            // Convert Matrix4 to double[16] for ComputeTransformedBoxBoundingBox
+            double[] MV_matrix = Matrix4ToDoubleArray(modelMatrix);
 
             ComputeTransformedBoxBoundingBox(MV_matrix, ref p_min_aux, ref p_max_aux, ref p_min, ref p_max);
+        }
 
-            glMatrixMode(GLMatrixModeList.GL_MODELVIEW);
-            glPopMatrix();
+        /// <summary>
+        /// Converts OpenTK Matrix4 to double[16] array in OpenGL column-major order
+        /// </summary>
+        public static double[] Matrix4ToDoubleArray(Matrix4 m)
+        {
+            return
+            [
+                m.M11, m.M12, m.M13, m.M14,
+                m.M21, m.M22, m.M23, m.M24,
+                m.M31, m.M32, m.M33, m.M34,
+                m.M41, m.M42, m.M43, m.M44
+            ];
         }
 
         public static bool CheckModelConsistency(ref PModel Model)
@@ -1290,7 +1291,7 @@ namespace KimeraCS
 
         // This procedure removes the Groups with numpolys = 0.
         // This should never happen (but Kaldarasha reported models created with numpolys = 0).
-        public static void RepairGroups(ref PModel Model)
+        public static void RepairGroups(ref PModel Model, bool removeTextureCoords)
         {
             int iGroupIdx;
 
@@ -1300,21 +1301,62 @@ namespace KimeraCS
                 if (Model.Groups[iGroupIdx].numPoly == 0 ||
                     Model.Groups[iGroupIdx].numVert == 0)
                 {
-                    RemoveGroup(ref Model, iGroupIdx);
+                    RemoveGroup(ref Model, iGroupIdx, removeTextureCoords);
                     iGroupIdx--;
                 }
             }
         }
 
 
+        // Checks for polys that need to be repaired
+        public static int CheckPolys(ref PModel Model)
+        {
+            int iGroupIdx, iPolyIdx;
+
+            for (iGroupIdx = 0; iGroupIdx < Model.Header.numGroups; iGroupIdx++)
+            {
+                for (iPolyIdx = Model.Groups[iGroupIdx].offsetPoly;
+                     iPolyIdx < Model.Groups[iGroupIdx].offsetPoly + Model.Groups[iGroupIdx].numPoly;
+                     iPolyIdx++)
+                {
+                    if (PolyHasDuplicateVertexCoords(ref Model, iGroupIdx, iPolyIdx))
+                        return iGroupIdx;
+                }
+            }
+            return -1;
+        }
+
+        private static bool PolyHasDuplicateVertexCoords(ref PModel Model, int iGroupIdx, int iPolyIdx)
+        {
+            int iV0 = Model.Polys[iPolyIdx].Verts[0],
+                iV1 = Model.Polys[iPolyIdx].Verts[1],
+                iV2 = Model.Polys[iPolyIdx].Verts[2];
+
+            // Poly with duplicated vertex indices
+            if (iV0 == iV1 || iV0 == iV2 || iV1 == iV2)
+            {
+                return true;
+            }
+
+            // Poly with duplicate vertex coordinates (different vertex indices)
+            if (ComparePoints3D(Model.Verts[iV0 + Model.Groups[iGroupIdx].offsetVert],
+                                Model.Verts[iV1 + Model.Groups[iGroupIdx].offsetVert]) ||
+                ComparePoints3D(Model.Verts[iV0 + Model.Groups[iGroupIdx].offsetVert],
+                                Model.Verts[iV2 + Model.Groups[iGroupIdx].offsetVert]) ||
+                ComparePoints3D(Model.Verts[iV1 + Model.Groups[iGroupIdx].offsetVert],
+                                Model.Verts[iV2 + Model.Groups[iGroupIdx].offsetVert]))
+            {
+                return true;
+            }
+            return false;
+        }
+
         // This procedure removes polys that has some vertices with the
         // same index (then supposedly is a line).
         public static void RepairPolys(ref PModel Model)
         {
             int iGroupIdx, iPolyIdx, iV0, iV1, iV2;
-            bool bRepairYes = false;
-
-            // Poly with duplicated vertex indices
+            
             for (iGroupIdx = 0; iGroupIdx < Model.Header.numGroups; iGroupIdx++)
             {
                 for (iPolyIdx = Model.Groups[iGroupIdx].offsetPoly;
@@ -1325,134 +1367,34 @@ namespace KimeraCS
                     iV1 = Model.Polys[iPolyIdx].Verts[1];
                     iV2 = Model.Polys[iPolyIdx].Verts[2];
 
-                    if (iV0 == iV1 || iV0 == iV2 || iV1 == iV2)
+                    if (PolyHasDuplicateVertexCoords(ref Model, iGroupIdx, iPolyIdx))
                     {
+                        RemovePolygon(ref Model, iPolyIdx);
 
-                        if (!bRepairYes)
-                        {
-                            if (MessageBox.Show("The model: " + Model.fileName + " has one vertex index duplicated in " +
-                                                "the same triangle/poly. Do you want to fix it?\n(the triangle will be " +
-                                                "removed)\n\nNOTE: This answer will be used for all the model and will " +
-                                                "cancel the check of duplicated vertex coordinates.\n\n" +
-                                                "[INFO] Group:     " + iGroupIdx.ToString() + "\n" +
-                                                "       Poly:      " + iPolyIdx.ToString() + "\n" +
-                                                "       Vertex V0: " + iV0.ToString() + "\n" +
-                                                "       Vertex V1: " + iV1.ToString() + "\n" +
-                                                "       Vertex V2: " + iV2.ToString(),
-                                                "Warning", MessageBoxButtons.YesNo) == DialogResult.Yes)
-                                bRepairYes = true;
-                            else return;
-                        }
-
-                        if (bRepairYes)
-                        {
-                            RemovePolygon(ref Model, iPolyIdx);
-
-                            if (Model.Groups[iGroupIdx].numPoly > 1 &&
-                                Model.Header.numPolys > iPolyIdx)
-                                iPolyIdx--;
-                        }
-                    }
-                }
-            }
-
-            // Poly with duplicate vertex coordinates (different vertex indices)
-            bRepairYes = false;
-
-            for (iGroupIdx = 0; iGroupIdx < Model.Header.numGroups; iGroupIdx++)
-            {
-                for (iPolyIdx = Model.Groups[iGroupIdx].offsetPoly;
-                     iPolyIdx < Model.Groups[iGroupIdx].offsetPoly + Model.Groups[iGroupIdx].numPoly;
-                     iPolyIdx++)
-                {
-                    iV0 = Model.Polys[iPolyIdx].Verts[0];
-                    iV1 = Model.Polys[iPolyIdx].Verts[1];
-                    iV2 = Model.Polys[iPolyIdx].Verts[2];
-
-                    if (ComparePoints3D(Model.Verts[iV0 + Model.Groups[iGroupIdx].offsetVert],
-                                        Model.Verts[iV1 + Model.Groups[iGroupIdx].offsetVert]) ||
-                        ComparePoints3D(Model.Verts[iV0 + Model.Groups[iGroupIdx].offsetVert],
-                                        Model.Verts[iV2 + Model.Groups[iGroupIdx].offsetVert]) ||
-                        ComparePoints3D(Model.Verts[iV1 + Model.Groups[iGroupIdx].offsetVert],
-                                        Model.Verts[iV2 + Model.Groups[iGroupIdx].offsetVert]))
-                    {
-
-                        if (!bRepairYes)
-                        {
-                            if (MessageBox.Show("The model: " + Model.fileName + " has one vertex coordinate duplicated in " +
-                                                "the same triangle/poly. Do you want to fix it?\n(the triangle will be " +
-                                                "removed)\n\nNOTE: This answer will be used for all the model.\n\n" +
-                                                "[INFO] Group:     " + iGroupIdx.ToString() + "\n" +
-                                                "       Poly:      " + iPolyIdx.ToString() + "\n" +
-                                                "       Vertex V0: " + iV0.ToString() + "\n" +
-                                                "       Vertex V1: " + iV1.ToString() + "\n" +
-                                                "       Vertex V2: " + iV2.ToString() + "\n" +
-                                                "       Vertex V0.x: " + Model.Verts[iV0].x.ToString() + "\n" +
-                                                "       Vertex V0.y: " + Model.Verts[iV0].y.ToString() + "\n" +
-                                                "       Vertex V0.z: " + Model.Verts[iV0].z.ToString() + "\n" +
-                                                "       Vertex V1.x: " + Model.Verts[iV1].x.ToString() + "\n" +
-                                                "       Vertex V1.y: " + Model.Verts[iV1].y.ToString() + "\n" +
-                                                "       Vertex V1.z: " + Model.Verts[iV1].z.ToString() + "\n" +
-                                                "       Vertex V2.x: " + Model.Verts[iV2].x.ToString() + "\n" +
-                                                "       Vertex V2.y: " + Model.Verts[iV2].y.ToString() + "\n" +
-                                                "       Vertex V2.z: " + Model.Verts[iV2].z.ToString() + "\n",
-                                                "Warning", MessageBoxButtons.YesNo) == DialogResult.Yes)
-                                bRepairYes = true;
-                            else return;
-                        }
-
-                        if (bRepairYes)
-                        {
-                            RemovePolygon(ref Model, iPolyIdx);
-
-                            if (Model.Groups[iGroupIdx].numPoly > 1 &&
-                                Model.Header.numPolys > iPolyIdx)
-                                iPolyIdx--;
-                        }
+                        if (Model.Groups[iGroupIdx].numPoly > 1 &&
+                            Model.Header.numPolys > iPolyIdx)
+                            iPolyIdx--;
                     }
                 }
             }
         }
 
-        public static void CreateDListFromPGroup(ref PGroup Group, PPolygon[] Polys,  Point3D[] Verts,
-                                                 Color[] Vcolors, Point3D[] Normals, int[] NormalsIndex,
-                                                 Point2D[] TexCoords, PHundret Hundret)
-        {
-
-            if (Group.DListNum < 0)
-            {
-                Group.DListNum = (int)glGenLists(1);
-            }
-            else
-            {
-                glDeleteLists((uint)Group.DListNum, 1);
-                Group.DListNum = (int)glGenLists(1);
-            }
-
-            glNewList((uint)Group.DListNum, GLListMode.GL_COMPILE);
-
-            DrawGroup(Group, Polys, Verts, Vcolors, Normals, NormalsIndex, TexCoords, Hundret, false);
-            glEndList();
-        }
-
+        /// <summary>
+        /// Legacy display list function - now invalidates GLRenderer mesh cache instead.
+        /// Display lists are deprecated in modern OpenGL.
+        /// </summary>
         public static void CreateDListsFromPModel(ref PModel Model)
         {
-            int iGroupIdx;
-
-            for (iGroupIdx = 0; iGroupIdx < Model.Header.numGroups; iGroupIdx++)
-            {
-                CreateDListFromPGroup(ref Model.Groups[iGroupIdx], Model.Polys, 
-                                      Model.Verts, Model.Vcolors, Model.Normals, Model.NormalIndex, 
-                                      Model.TexCoords, Model.Hundrets[iGroupIdx]);
-            }
+            // Invalidate mesh cache to force recreation on next render
+            GLRenderer.InvalidateMeshAllContexts(ref Model);
         }
 
         public static void RotatePModelGroupModifiers(ref PGroup Group, float alpha, float beta, float gamma)
         {
 
             float diff_alpha, diff_beta, diff_gamma;
-            Quaternion aux_quat = new Quaternion();
-            Quaternion res_quat = new Quaternion();
+            Quaterniond aux_quat = new Quaterniond();
+            Quaterniond res_quat = new Quaterniond();
 
             if (alpha == 0 || beta == 0 || gamma == 0)
             {
@@ -1482,8 +1424,8 @@ namespace KimeraCS
         {
 
             float diff_alpha, diff_beta, diff_gamma;
-            Quaternion aux_quat = new Quaternion();
-            Quaternion res_quat = new Quaternion();
+            Quaterniond aux_quat = new Quaterniond();
+            Quaterniond res_quat = new Quaterniond();
 
             if (alpha == 0 || beta == 0 || gamma == 0)
             {
@@ -1553,8 +1495,8 @@ namespace KimeraCS
         //  --------------------------------------------------SETTERS------------------------------------------------
         //  ---------------------------------------------------------------------------------------------------------
         public static void AddGroup(ref PModel Model, 
-                                    Point3D[] aVerts, PPolygon[] aPolys,
-                                    Point2D[] aTexCoords, Color[] aVColors, Color[] aPColors,
+                                    Vector3[] aVerts, PPolygon[] aPolys,
+                                    Vector2[] aTexCoords, Color[] aVColors, Color[] aPColors,
                                     int iTextureID)
         {
             //  ------------------- Warning! Causes the Normals to be inconsistent.------------------------------
@@ -1624,9 +1566,9 @@ namespace KimeraCS
             //Array.Resize(ref Model.NormalIndex, Model.Header.numNormIdx);
             for (iVertIdx = 0; iVertIdx < iNumVerts; iVertIdx++)
             {
-                Model.Verts[iMainModelNum + iVertIdx].x = aVerts[iVertIdx].x;
-                Model.Verts[iMainModelNum + iVertIdx].y = aVerts[iVertIdx].y;
-                Model.Verts[iMainModelNum + iVertIdx].z = aVerts[iVertIdx].z;
+                Model.Verts[iMainModelNum + iVertIdx].X = aVerts[iVertIdx].X;
+                Model.Verts[iMainModelNum + iVertIdx].Y = aVerts[iVertIdx].Y;
+                Model.Verts[iMainModelNum + iVertIdx].Z = aVerts[iVertIdx].Z;
 
                 //  Add new Vertex Colors to the Group
                 Model.Vcolors[iMainModelNum + iVertIdx] = aVColors[iVertIdx];
@@ -1662,8 +1604,8 @@ namespace KimeraCS
                 Array.Resize(ref Model.TexCoords, Model.Header.numTexCs);
                 for (iTexCoordIdx = 0; iTexCoordIdx < iNumTexCoords; iTexCoordIdx++)
                 {
-                    Model.TexCoords[iMainModelNum + iTexCoordIdx].x = aTexCoords[iTexCoordIdx].x;
-                    Model.TexCoords[iMainModelNum + iTexCoordIdx].y = aTexCoords[iTexCoordIdx].y;
+                    Model.TexCoords[iMainModelNum + iTexCoordIdx].X = aTexCoords[iTexCoordIdx].X;
+                    Model.TexCoords[iMainModelNum + iTexCoordIdx].Y = aTexCoords[iTexCoordIdx].Y;
                 }
             }
 
@@ -1692,14 +1634,14 @@ namespace KimeraCS
             Model.Groups[iGroupIdx].rotGroupBeta = 0;
             Model.Groups[iGroupIdx].rotGroupGamma = 0;
 
-            Model.Groups[iGroupIdx].rotationQuaternionGroup = new Quaternion() { x = 0, y = 0, z = 0, w = 1 };
+            Model.Groups[iGroupIdx].rotationQuaternionGroup = new Quaterniond(0, 0, 0, 1);
         }
 
         public static void ApplyCurrentVColors(ref PModel Model)
         {
             int iVertIdx;
 
-            SetBlendMode(BLEND_MODE.BLEND_DISABLED);
+            SetBlendMode(BlendMode.Disabled);
 
             for (iVertIdx = 0; iVertIdx < Model.Header.numVerts; iVertIdx++)
             {
@@ -1720,12 +1662,12 @@ namespace KimeraCS
         {
             int iGroupIdx, iPolyIdx, iVertIdx;
 
-            Model.BoundingBox.max_x = (float)-INFINITY_SINGLE;
-            Model.BoundingBox.max_y = (float)-INFINITY_SINGLE;
-            Model.BoundingBox.max_z = (float)-INFINITY_SINGLE;
-            Model.BoundingBox.min_x = (float)INFINITY_SINGLE;
-            Model.BoundingBox.min_y = (float)INFINITY_SINGLE;
-            Model.BoundingBox.min_z = (float)INFINITY_SINGLE;
+            Model.BoundingBox.max_x = float.NegativeInfinity;
+            Model.BoundingBox.max_y = float.NegativeInfinity;
+            Model.BoundingBox.max_z = float.NegativeInfinity;
+            Model.BoundingBox.min_x = float.PositiveInfinity;
+            Model.BoundingBox.min_y = float.PositiveInfinity;
+            Model.BoundingBox.min_z = float.PositiveInfinity;
 
             try
             {
@@ -1737,19 +1679,19 @@ namespace KimeraCS
                     {
                         for (iVertIdx = 0; iVertIdx < 3; iVertIdx++)
                         {
-                            if (Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].x > Model.BoundingBox.max_x)
-                                Model.BoundingBox.max_x = Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].x;
-                            if (Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].y > Model.BoundingBox.max_y)
-                                Model.BoundingBox.max_y = Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].y;
-                            if (Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].z > Model.BoundingBox.max_z)
-                                Model.BoundingBox.max_z = Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].z;
+                            if (Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].X > Model.BoundingBox.max_x)
+                                Model.BoundingBox.max_x = Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].X;
+                            if (Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].Y > Model.BoundingBox.max_y)
+                                Model.BoundingBox.max_y = Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].Y;
+                            if (Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].Z > Model.BoundingBox.max_z)
+                                Model.BoundingBox.max_z = Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].Z;
 
-                            if (Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].x < Model.BoundingBox.min_x)
-                                Model.BoundingBox.min_x = Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].x;
-                            if (Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].y < Model.BoundingBox.min_y)
-                                Model.BoundingBox.min_y = Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].y;
-                            if (Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].z < Model.BoundingBox.min_z)
-                                Model.BoundingBox.min_z = Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].z;
+                            if (Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].X < Model.BoundingBox.min_x)
+                                Model.BoundingBox.min_x = Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].X;
+                            if (Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].Y < Model.BoundingBox.min_y)
+                                Model.BoundingBox.min_y = Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].Y;
+                            if (Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].Z < Model.BoundingBox.min_z)
+                                Model.BoundingBox.min_z = Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert].Z;
                         }
                     }
                 }
@@ -1767,26 +1709,26 @@ namespace KimeraCS
 
         public static void ComputeCurrentBoundingBox(ref PModel Model)
         {
-            Point3D p3DTemp;
+            Vector3 p3DTemp;
 
             ComputeBoundingBox(ref Model);
 
             p3DTemp = 
-                new Point3D(Model.BoundingBox.max_x, Model.BoundingBox.max_y, Model.BoundingBox.max_z);
+                new Vector3(Model.BoundingBox.max_x, Model.BoundingBox.max_y, Model.BoundingBox.max_z);
 
             p3DTemp = GetEyeSpaceCoords(p3DTemp);
-            Model.BoundingBox.max_x = p3DTemp.x;
-            Model.BoundingBox.max_y = p3DTemp.y;
-            Model.BoundingBox.max_z = p3DTemp.z;
+            Model.BoundingBox.max_x = p3DTemp.X;
+            Model.BoundingBox.max_y = p3DTemp.Y;
+            Model.BoundingBox.max_z = p3DTemp.Z;
 
-            p3DTemp.x = Model.BoundingBox.min_x;
-            p3DTemp.y = Model.BoundingBox.min_y;
-            p3DTemp.z = Model.BoundingBox.min_z;
+            p3DTemp.X = Model.BoundingBox.min_x;
+            p3DTemp.Y = Model.BoundingBox.min_y;
+            p3DTemp.Z = Model.BoundingBox.min_z;
 
             p3DTemp = GetEyeSpaceCoords(p3DTemp);
-            Model.BoundingBox.min_x = p3DTemp.x;
-            Model.BoundingBox.min_y = p3DTemp.y;
-            Model.BoundingBox.min_z = p3DTemp.z;
+            Model.BoundingBox.min_x = p3DTemp.X;
+            Model.BoundingBox.min_y = p3DTemp.Y;
+            Model.BoundingBox.min_z = p3DTemp.Z;
         }
 
 
@@ -1794,8 +1736,8 @@ namespace KimeraCS
         public struct STVertexNormals
         {
             public int iVertexNormalsCounter;
-            public Point3D p3DVertex;
-            public Point3D p3DNormal;
+            public Vector3 p3DVertex;
+            public Vector3 p3DNormal;
             public HashSet<int> hsActualVertex;
 
         }
@@ -1806,7 +1748,7 @@ namespace KimeraCS
         {
             int iGroupIdx, iPolyIdx, iVertIdx, iActualVertex, iVertexNormalsIdx;
             STVertexNormals stTmpVertexNormals;
-            Point3D p3DNormal;
+            Vector3 p3DNormal;
 
             stVertexNormals = new List<STVertexNormals>();
 
@@ -1833,16 +1775,16 @@ namespace KimeraCS
                         Model.NormalIndex[iActualVertex] = iActualVertex;
 
                         iVertexNormalsIdx = stVertexNormals.
-                                FindIndex(x => x.p3DVertex.x == Model.Verts[iActualVertex].x &&
-                                               x.p3DVertex.y == Model.Verts[iActualVertex].y &&
-                                               x.p3DVertex.z == Model.Verts[iActualVertex].z);
+                                FindIndex(x => x.p3DVertex.X == Model.Verts[iActualVertex].X &&
+                                               x.p3DVertex.Y == Model.Verts[iActualVertex].Y &&
+                                               x.p3DVertex.Z == Model.Verts[iActualVertex].Z);
 
                         if (iVertexNormalsIdx == -1)
                         {
                             stTmpVertexNormals = new STVertexNormals()
                             {
                                 p3DVertex = Model.Verts[iActualVertex],
-                                p3DNormal = new Point3D(p3DNormal.x, p3DNormal.y, p3DNormal.z),
+                                p3DNormal = new Vector3(p3DNormal.X, p3DNormal.Y, p3DNormal.Z),
 
                                 hsActualVertex = new HashSet<int>(),
                                 iVertexNormalsCounter = 1,
@@ -1869,10 +1811,10 @@ namespace KimeraCS
 
         public static void ComputeNormals4MoreVerticesThanPolys(ref PModel Model)
         {
-            Point3D p3DTempNormal;
+            Vector3 p3DTempNormal;
             int iVertexNormalIdx;
 
-            Model.Normals = new Point3D[Model.Header.numVerts];
+            Model.Normals = new Vector3[Model.Header.numVerts];
             Model.NormalIndex = new int[Model.Header.numVerts];
 
             Model.Header.numNormals = Model.Header.numVerts;
@@ -1884,14 +1826,14 @@ namespace KimeraCS
             {
                 if (stVertexNormals[iVertexNormalIdx].iVertexNormalsCounter > 0)
                 {
-                    p3DTempNormal = Normalize(new Point3D(
-                        -stVertexNormals[iVertexNormalIdx].p3DNormal.x / stVertexNormals[iVertexNormalIdx].iVertexNormalsCounter,
-                        -stVertexNormals[iVertexNormalIdx].p3DNormal.y / stVertexNormals[iVertexNormalIdx].iVertexNormalsCounter,
-                        -stVertexNormals[iVertexNormalIdx].p3DNormal.z / stVertexNormals[iVertexNormalIdx].iVertexNormalsCounter));
+                    p3DTempNormal = Normalize(new Vector3(
+                        -stVertexNormals[iVertexNormalIdx].p3DNormal.X / stVertexNormals[iVertexNormalIdx].iVertexNormalsCounter,
+                        -stVertexNormals[iVertexNormalIdx].p3DNormal.Y / stVertexNormals[iVertexNormalIdx].iVertexNormalsCounter,
+                        -stVertexNormals[iVertexNormalIdx].p3DNormal.Z / stVertexNormals[iVertexNormalIdx].iVertexNormalsCounter));
                 }
                 else
                 {
-                    p3DTempNormal = new Point3D(0, 0, 0);
+                    p3DTempNormal = new Vector3(0, 0, 0);
                 }
 
                 foreach (int itmInt in stVertexNormals[iVertexNormalIdx].hsActualVertex)
@@ -1906,12 +1848,12 @@ namespace KimeraCS
         {
             int iGroupIdx, iPolyIdx, iVertIdx, iActualVertIdx, iVertIdxNext;
 
-            Point3D p3DTempNorm;
+            Vector3 p3DTempNorm;
 
-            Point3D[] sumNorms = new Point3D[Model.Header.numVerts];
+            Vector3[] sumNorms = new Vector3[Model.Header.numVerts];
             int[] polys_per_vert = new int[Model.Header.numVerts];
 
-            Model.Normals = new Point3D[Model.Header.numVerts];
+            Model.Normals = new Vector3[Model.Header.numVerts];
             Model.NormalIndex = new int[Model.Header.numVerts];
 
             Model.Header.numNormals = Model.Header.numVerts;
@@ -1962,9 +1904,9 @@ namespace KimeraCS
                     {
                         if (ComparePoints3D(Model.Verts[iVertIdx], Model.Verts[iVertIdxNext]))
                         {
-                            sumNorms[iVertIdx].x += sumNorms[iVertIdxNext].x;
-                            sumNorms[iVertIdx].y += sumNorms[iVertIdxNext].y;
-                            sumNorms[iVertIdx].z += sumNorms[iVertIdxNext].z;
+                            sumNorms[iVertIdx].X += sumNorms[iVertIdxNext].X;
+                            sumNorms[iVertIdx].Y += sumNorms[iVertIdxNext].Y;
+                            sumNorms[iVertIdx].Z += sumNorms[iVertIdxNext].Z;
 
                             sumNorms[iVertIdxNext] = sumNorms[iVertIdx];
 
@@ -1992,15 +1934,15 @@ namespace KimeraCS
             {
                 if (polys_per_vert[iVertIdx] > 0)
                 {
-                    sumNorms[iVertIdx].x = -sumNorms[iVertIdx].x / polys_per_vert[iVertIdx];
-                    sumNorms[iVertIdx].y = -sumNorms[iVertIdx].y / polys_per_vert[iVertIdx];
-                    sumNorms[iVertIdx].z = -sumNorms[iVertIdx].z / polys_per_vert[iVertIdx];
+                    sumNorms[iVertIdx].X = -sumNorms[iVertIdx].X / polys_per_vert[iVertIdx];
+                    sumNorms[iVertIdx].Y = -sumNorms[iVertIdx].Y / polys_per_vert[iVertIdx];
+                    sumNorms[iVertIdx].Z = -sumNorms[iVertIdx].Z / polys_per_vert[iVertIdx];
                 }
                 else
                 {
-                    sumNorms[iVertIdx].x = 0;
-                    sumNorms[iVertIdx].y = 0;
-                    sumNorms[iVertIdx].z = 0;
+                    sumNorms[iVertIdx].X = 0;
+                    sumNorms[iVertIdx].Y = 0;
+                    sumNorms[iVertIdx].Z = 0;
                 }
 
                 Model.Normals[iVertIdx] = Normalize(sumNorms[iVertIdx]);
@@ -2032,7 +1974,7 @@ namespace KimeraCS
         {
             int iGroupIdx, iPolyIdx, iVertIdx, iNormalIdx;
 
-            Model.Normals = new Point3D[0];
+            Model.Normals = new Vector3[0];
             Model.NormalIndex[0] = 0;
 
             for (iPolyIdx = 0; iPolyIdx < Model.Header.numPolys; iPolyIdx++)
@@ -2060,8 +2002,8 @@ namespace KimeraCS
         {
             int iGroupIdx, iPolyIdx, iNumPolys, iOffsetVert;
 
-            Point3D p3DCurrentNormal;
-            Point3D p3DAccumNormal = new Point3D();
+            Vector3 p3DCurrentNormal;
+            Vector3 p3DAccumNormal = new Vector3();
 
             if (lstAdjacentPolysIdxs == null) return;
 
@@ -2077,14 +2019,14 @@ namespace KimeraCS
                     Model.Verts[Model.Polys[lstAdjacentPolysIdxs[iPolyIdx]].Verts[1] + iOffsetVert],
                     Model.Verts[Model.Polys[lstAdjacentPolysIdxs[iPolyIdx]].Verts[0] + iOffsetVert]);
 
-                p3DAccumNormal.x += p3DCurrentNormal.x;
-                p3DAccumNormal.y += p3DCurrentNormal.y;
-                p3DAccumNormal.z += p3DCurrentNormal.z;
+                p3DAccumNormal.X += p3DCurrentNormal.X;
+                p3DAccumNormal.Y += p3DCurrentNormal.Y;
+                p3DAccumNormal.Z += p3DCurrentNormal.Z;
             }
 
-            p3DAccumNormal.x /= iNumPolys;
-            p3DAccumNormal.y /= iNumPolys;
-            p3DAccumNormal.z /= iNumPolys;
+            p3DAccumNormal.X /= iNumPolys;
+            p3DAccumNormal.Y /= iNumPolys;
+            p3DAccumNormal.Z /= iNumPolys;
 
             p3DAccumNormal = Normalize(p3DAccumNormal);
 
@@ -2195,42 +2137,54 @@ namespace KimeraCS
             }
         }
 
-        public static void ApplyCurrentVCoordsPE(ref PModel Model)
+        public static void ApplyCurrentVCoordsPE(ref PModel Model,
+            float repX, float repY, float repZ,
+            float rszX, float rszY, float rszZ)
         {
             int iVertIdx, iActualGroup;
-            double[] rot_mat = new double[16];
 
-            SetCameraModelViewQuat(repXPE, repYPE, repZPE,
-                                   EditedPModel.rotationQuaternion,
-                                   rszXPE, rszYPE, rszZPE);
+            // Build base camera matrix using pure math
+            Matrix4 baseMatrix = CreateModelViewMatrixQuat(repX, repY, repZ,
+                                                            Model.rotationQuaternion,
+                                                            rszX, rszY, rszZ);
 
             iActualGroup = GetNextGroup(Model, -1);
 
             while (iActualGroup != -1)
             {
-                glMatrixMode(GLMatrixModeList.GL_MODELVIEW);
-                //glLoadIdentity();
-                glPushMatrix();
+                // Build group transformation matrix
+                Matrix4 groupTranslate = Matrix4.CreateTranslation(
+                    Model.Groups[iActualGroup].repGroupX,
+                    Model.Groups[iActualGroup].repGroupY,
+                    Model.Groups[iActualGroup].repGroupZ);
 
-                glTranslatef(Model.Groups[iActualGroup].repGroupX, Model.Groups[iActualGroup].repGroupY, Model.Groups[iActualGroup].repGroupZ);
+                Matrix4 groupScale = Matrix4.CreateScale(
+                    Model.Groups[iActualGroup].rszGroupX != 0 ? Model.Groups[iActualGroup].rszGroupX : 1,
+                    Model.Groups[iActualGroup].rszGroupY != 0 ? Model.Groups[iActualGroup].rszGroupY : 1,
+                    Model.Groups[iActualGroup].rszGroupZ != 0 ? Model.Groups[iActualGroup].rszGroupZ : 1);
 
-                glScalef(Model.Groups[iActualGroup].rszGroupX, Model.Groups[iActualGroup].rszGroupY, Model.Groups[iActualGroup].rszGroupZ);
+                // Build rotation from Euler angles
+                var quatX = OpenTK.Mathematics.Quaternion.FromAxisAngle(Vector3.UnitX,
+                    MathHelper.DegreesToRadians(Model.Groups[iActualGroup].rotGroupAlpha));
+                var quatY = OpenTK.Mathematics.Quaternion.FromAxisAngle(Vector3.UnitY,
+                    MathHelper.DegreesToRadians(Model.Groups[iActualGroup].rotGroupBeta));
+                var quatZ = OpenTK.Mathematics.Quaternion.FromAxisAngle(Vector3.UnitZ,
+                    MathHelper.DegreesToRadians(Model.Groups[iActualGroup].rotGroupGamma));
+                var rotation = quatX * quatY * quatZ;
+                Matrix4 groupRotation = Matrix4.CreateFromQuaternion(rotation);
 
-                BuildRotationMatrixWithQuaternionsXYZ(Model.Groups[iActualGroup].rotGroupAlpha,
-                                                      Model.Groups[iActualGroup].rotGroupBeta,
-                                                      Model.Groups[iActualGroup].rotGroupGamma,
-                                                      ref rot_mat);
+                // Combine: base * translate * scale * rotate
+                Matrix4 combinedMatrix = groupRotation * groupScale * groupTranslate * baseMatrix;
 
-                glMultMatrixd(rot_mat);
-
-                for (iVertIdx = Model.Groups[iActualGroup].offsetVert; 
-                     iVertIdx < Model.Groups[iActualGroup].offsetVert + Model.Groups[iActualGroup].numVert; 
+                // Transform vertices using the combined matrix
+                for (iVertIdx = Model.Groups[iActualGroup].offsetVert;
+                     iVertIdx < Model.Groups[iActualGroup].offsetVert + Model.Groups[iActualGroup].numVert;
                      iVertIdx++)
                 {
-                    Model.Verts[iVertIdx] = GetEyeSpaceCoords(Model.Verts[iVertIdx]);
+                    Vector4 v = new Vector4(Model.Verts[iVertIdx].X, Model.Verts[iVertIdx].Y, Model.Verts[iVertIdx].Z, 1.0f);
+                    Vector4 transformed = v * combinedMatrix;
+                    Model.Verts[iVertIdx] = new Vector3(transformed.X, transformed.Y, transformed.Z);
                 }
-
-                glPopMatrix();
 
                 iActualGroup = GetNextGroup(Model, iActualGroup);
             }
@@ -2267,13 +2221,15 @@ namespace KimeraCS
             }
         }
 
-        public static void ApplyPChangesPE(ref PModel Model, bool DNormals)
+        public static void ApplyPChangesPE(ref PModel Model, bool DNormals,
+            float repX, float repY, float repZ,
+            float rszX, float rszY, float rszZ)
         {
             try
             {
                 KillUnusedVertices(ref Model);
 
-                ApplyCurrentVCoordsPE(ref Model);
+                ApplyCurrentVCoordsPE(ref Model, repX, repY, repZ, rszX, rszY, rszZ);
 
                 ComputePColors(ref Model);
                 ComputeEdges(ref Model);
@@ -2294,10 +2250,10 @@ namespace KimeraCS
                     Model.Groups[iGroupIdx].rotGroupAlpha = 0;
                     Model.Groups[iGroupIdx].rotGroupBeta = 0;
                     Model.Groups[iGroupIdx].rotGroupGamma = 0;
-                    Model.Groups[iGroupIdx].rotationQuaternionGroup.x = 0;
-                    Model.Groups[iGroupIdx].rotationQuaternionGroup.y = 0;
-                    Model.Groups[iGroupIdx].rotationQuaternionGroup.z = 0;
-                    Model.Groups[iGroupIdx].rotationQuaternionGroup.w = 1;
+                    Model.Groups[iGroupIdx].rotationQuaternionGroup.X = 0;
+                    Model.Groups[iGroupIdx].rotationQuaternionGroup.Y = 0;
+                    Model.Groups[iGroupIdx].rotationQuaternionGroup.Z = 0;
+                    Model.Groups[iGroupIdx].rotationQuaternionGroup.W = 1;
                 }
 
                 Model.resizeX = 1;
@@ -2313,9 +2269,9 @@ namespace KimeraCS
                 Model.rotateGamma = 0;
 
             }
-            catch
+            catch (Exception ex)
             {
-                MessageBox.Show("Error applying PChange at " + Model.fileName + "!!!", "Error", MessageBoxButtons.OK);
+                throw new KimeraException("Error applying PChange at " + Model.fileName + ".", ex);
             }
         }
 
@@ -2349,15 +2305,16 @@ namespace KimeraCS
                 Model.rotateAlpha = 0;
                 Model.rotateBeta = 0;
                 Model.rotateGamma = 0;
-                Model.rotationQuaternion.x = 0;
-                Model.rotationQuaternion.y = 0;
-                Model.rotationQuaternion.z = 0;
-                Model.rotationQuaternion.w = 1;
+                Model.rotationQuaternion.X = 0;
+                Model.rotationQuaternion.Y = 0;
+                Model.rotationQuaternion.Z = 0;
+                Model.rotationQuaternion.W = 1;
 
             }
-            catch
+            catch (Exception ex)
             {
-                MessageBox.Show("Error applying PChange at " + Model.fileName + "!!!", "Error", MessageBoxButtons.OK);
+                throw new KimeraException(
+                    "Error applying PChange at " + Model.fileName + ".", ex);
             }
         }
 
@@ -2410,20 +2367,20 @@ namespace KimeraCS
                         foreach (int intItem in Model.Header.unknown) fileWriter.Write(intItem);
 
                         // Write Verts
-                        foreach (Point3D up3DVert in Model.Verts)
+                        foreach (Vector3 up3DVert in Model.Verts)
                         {
-                            fileWriter.Write(up3DVert.x);
-                            fileWriter.Write(up3DVert.y);
-                            fileWriter.Write(up3DVert.z);
+                            fileWriter.Write(up3DVert.X);
+                            fileWriter.Write(up3DVert.Y);
+                            fileWriter.Write(up3DVert.Z);
                         }
 
                         // Write Normals
                         if (Model.Normals.Length > 0)
-                            foreach (Point3D up3DNormal in Model.Normals)
+                            foreach (Vector3 up3DNormal in Model.Normals)
                             {
-                                fileWriter.Write(up3DNormal.x);
-                                fileWriter.Write(up3DNormal.y);
-                                fileWriter.Write(up3DNormal.z);
+                                fileWriter.Write(up3DNormal.X);
+                                fileWriter.Write(up3DNormal.Y);
+                                fileWriter.Write(up3DNormal.Z);
                             }
 
                         // Write TryVerts
@@ -2432,26 +2389,26 @@ namespace KimeraCS
 
                             //for (int i = 0; i < Model.XYZ.Length; i++)
                             //{
-                            //    Model.XYZ[i].x = 0.5f;
-                            //    Model.XYZ[i].y = 0.5f;
-                            //    Model.XYZ[i].z = 0.5f;
+                            //    Model.XYZ[i].X = 0.5f;
+                            //    Model.XYZ[i].Y = 0.5f;
+                            //    Model.XYZ[i].Z = 0.5f;
                             //}
 
-                            foreach (Point3D up3DXYZ in Model.XYZ)
+                            foreach (Vector3 up3DXYZ in Model.XYZ)
                             {
-                                fileWriter.Write(up3DXYZ.x);
-                                fileWriter.Write(up3DXYZ.y);
-                                fileWriter.Write(up3DXYZ.z);
+                                fileWriter.Write(up3DXYZ.X);
+                                fileWriter.Write(up3DXYZ.Y);
+                                fileWriter.Write(up3DXYZ.Z);
                             }
                         }
 
                         // Write Texture Coords
                         if (Model.TexCoords != null)
                         {
-                            foreach (Point2D up2DTexCoord in Model.TexCoords)
+                            foreach (Vector2 up2DTexCoord in Model.TexCoords)
                             {
-                                fileWriter.Write(up2DTexCoord.x);
-                                fileWriter.Write(up2DTexCoord.y);
+                                fileWriter.Write(up2DTexCoord.X);
+                                fileWriter.Write(up2DTexCoord.Y);
                             }
                         }
 
@@ -2566,10 +2523,10 @@ namespace KimeraCS
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                //  Debug.Print "Error writing P file!!!"
-                MessageBox.Show("Error writing PModel file " + fileName + ".", "Error", MessageBoxButtons.OK);
+                throw new FileWriteException(fileName,
+                    "Error writing PModel file " + Path.GetFileName(fileName) + ".", ex);
             }
         }
 
@@ -2580,12 +2537,8 @@ namespace KimeraCS
         //  ---------------------------------------------------------------------------------------------------
         public static void DestroyPModelResources(ref PModel Model)
         {
-            int iGroupIdx;
-
-            for (iGroupIdx = 0; iGroupIdx < Model.Header.numGroups; iGroupIdx++)
-            {
-                glDeleteLists((uint)Model.Groups[iGroupIdx].DListNum, 1);
-            }
+            // Clear mesh cache for this model (display lists are deprecated)
+            GLRenderer.InvalidateMeshAllContexts(ref Model);
         }
 
 
@@ -2640,7 +2593,7 @@ namespace KimeraCS
             {
                 fileName = modelIn.fileName,
                 Header = modelIn.Header,
-                Verts = new Point3D[modelIn.Verts.Length],
+                Verts = new Vector3[modelIn.Verts.Length],
             };
 
             for (iCounter = 0; iCounter < modelIn.Verts.Length; iCounter++)
@@ -2656,7 +2609,7 @@ namespace KimeraCS
 
             if (modelIn.Normals != null)
             {
-                modelOut.Normals = new Point3D[modelIn.Normals.Length];
+                modelOut.Normals = new Vector3[modelIn.Normals.Length];
                 for (iCounter = 0; iCounter < modelIn.Normals.Length; iCounter++)
                     modelOut.Normals[iCounter] = modelIn.Normals[iCounter];
             }
@@ -2665,7 +2618,7 @@ namespace KimeraCS
             {
                 if (modelIn.TexCoords.Length > 0)
                 {
-                    modelOut.TexCoords = new Point2D[modelIn.TexCoords.Length];
+                    modelOut.TexCoords = new Vector2[modelIn.TexCoords.Length];
                     for (iCounter = 0; iCounter < modelIn.TexCoords.Length; iCounter++)
                         modelOut.TexCoords[iCounter] = modelIn.TexCoords[iCounter];
                 }
@@ -2721,13 +2674,13 @@ namespace KimeraCS
         //  ---------------------------------------------------------------------------------------------------
         //  ====================================== HELP PMODEL FUNCTIONS ======================================
         //  ---------------------------------------------------------------------------------------------------
-        public static int GetPModelType(string strGlobalPModelName)
+        public static ModelType GetPModelType(string strGlobalPModelName)
         {
             string strExt = Path.GetExtension(strGlobalPModelName).ToUpper();
 
-            if (strExt.Length <= 0) return K_P_BATTLE_MODEL;
-            else if (strExt == ".P" && strExt.Length < 3) return K_P_FIELD_MODEL;
-            else return K_P_MAGIC_MODEL;
+            if (strExt.Length <= 0) return ModelType.K_P_BATTLE_MODEL;
+            else if (strExt == ".P" && strExt.Length < 3) return ModelType.K_P_FIELD_MODEL;
+            else return ModelType.K_P_MAGIC_MODEL;
         }
 
 
@@ -3006,7 +2959,7 @@ namespace KimeraCS
             Model.Header.numGroups--;
         }
 
-        public static void RemoveGroup(ref PModel Model, int iGroupIdx)
+        public static void RemoveGroup(ref PModel Model, int iGroupIdx, bool removeTextureCoords)
         {
             //int gi, gi2, giActualGroup, giPrevGroup, giMinOffPoly, giMaxOffPoly;
             int iActualGroup, iNextGroup, iNumTexCoords, iRealGID;
@@ -3026,15 +2979,8 @@ namespace KimeraCS
                         RemoveGroupTexCoords(ref Model, iGroupIdx);
                 else
                 {
-                    if  (Model.Groups[iGroupIdx].offsetTex > 0)
-                        if (MessageBox.Show("Group " + iGroupIdx.ToString("00") + " seems to have Texture " +
-                                            "Coordinates assigned, but it has not any Texture assigned.\nDo you " +
-                                            "want -Reset to 0- the Texture Coordinates?\n\nNOTE: If you don't reset " +
-                                            "them to 0, the Texture Flag will be enabled.", 
-                                            "Question", MessageBoxButtons.YesNo) == DialogResult.Yes)
-                        {
-                            Model.Groups[iGroupIdx].offsetTex = 0;
-                        }
+                    if (Model.Groups[iGroupIdx].offsetTex > 0 && removeTextureCoords)
+                        Model.Groups[iGroupIdx].offsetTex = 0;
                 }
             }
             else
@@ -3111,194 +3057,6 @@ namespace KimeraCS
 
         }
 
-
-        //  -------------------------------------------------------------------------------------------------
-        //  ======================================= PEDITOR PROCEDURES ======================================
-        //  -------------------------------------------------------------------------------------------------
-        //public static int GetClosestVertex(PModel Model, int px, int py, float DIST0, PictureBox panelEditorPModel)
-        public static int GetClosestVertex(PModel Model, int px, int py)
-        {
-            int iGetClosestVertexResult = -1;
-
-            Point3D pUP3D = new Point3D();
-            Point3D vpUP3D;
-            int iGroupIdx, iPolyIdx, iVertIdx, iHeight;
-            int[] vp = new int[4];
-
-            float[] DIST = new float[3];
-            float minDist;
-
-            pUP3D.x = px;
-            pUP3D.y = py;
-            pUP3D.z = 0;
-
-            glGetIntegerv((uint)GLCapability.GL_VIEWPORT, vp);
-            iHeight = vp[3];
-
-            //pi = GetClosestPolygon(Model, px, py, DIST0, panelEditorPModel);
-            iPolyIdx = GetClosestPolygon(Model, px, py);
-
-            if (iPolyIdx > -1)
-            {
-                iGroupIdx = GetPolygonGroup(Model, iPolyIdx);
-
-                pUP3D.y = iHeight - py;
-                for (iVertIdx = 0; iVertIdx < 3; iVertIdx++)
-                {
-                    vpUP3D = 
-                        GetVertexProjectedCoords(Model.Verts, 
-                                                 Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert);
-
-                    DIST[iVertIdx] = CalculateDistance(vpUP3D, pUP3D);
-                }
-
-                minDist = DIST[0];
-                iGetClosestVertexResult = Model.Polys[iPolyIdx].Verts[0] + Model.Groups[iGroupIdx].offsetVert;
-
-                for (iVertIdx = 1; iVertIdx < 3; iVertIdx++)
-                {
-                    if (DIST[iVertIdx] < minDist)
-                    {
-                        minDist = DIST[iVertIdx];
-                        iGetClosestVertexResult = Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert;
-                    }
-                }
-            }
-
-            return iGetClosestVertexResult;
-        }
-
-        //public static int GetClosestPolygon(PModel Model, int px, int py, float DIST, PictureBox panelEditorPModel)
-        public static int GetClosestPolygon(PModel Model, int px, int py)
-        {
-            int iGetClosestPolygonResult;
-            Point3D p_min = new Point3D();
-            Point3D p_max = new Point3D();
-
-            int iGroupIdx, iPolyIdx, iVertIdx, iNumPolys, iHeight;
-            float minZ;
-            double[] rot_mat = new double[16];
-            int[] vp = new int[4];
-            
-            int[] selBuff = new int[Model.Header.numPolys * 4];
-
-            //glViewport(0, 0, panelEditorPModel.ClientRectangle.Width, panelEditorPModel.ClientRectangle.Height);
-            //ClearPanel();
-
-            //SetDefaultOGLRenderState();
-
-            ComputePModelBoundingBox(EditedPModel, ref p_min, ref p_max);
-
-            SetCameraAroundModel(ref p_min, ref p_max,
-                                 panXPE, panYPE, panZPE + DISTPE,
-                                 alphaPE, betaPE, gammaPE, 1, 1, 1);
-
-            glDisable(GLCapability.GL_LIGHTING);
-
-            glMatrixMode(GLMatrixModeList.GL_MODELVIEW);
-
-            glPushMatrix();
-
-            glTranslatef(EditedPModel.repositionX,
-                         EditedPModel.repositionY,
-                         EditedPModel.repositionZ);
-
-            BuildRotationMatrixWithQuaternionsXYZ(EditedPModel.rotateAlpha,
-                                                  EditedPModel.rotateBeta,
-                                                  EditedPModel.rotateGamma,
-                                                  ref rot_mat);
-
-            glMultMatrixd(rot_mat);
-            glScalef(EditedPModel.resizeX,
-                     EditedPModel.resizeY,
-                     EditedPModel.resizeZ);
-
-            glEnable(GLCapability.GL_POLYGON_OFFSET_FILL);
-            glPolygonOffset(1, 1);
-
-            glSelectBuffer(Model.Header.numPolys * 4, selBuff);
-
-            glPolygonMode(GLFace.GL_FRONT, GLPolygon.GL_LINE);
-            glPolygonMode(GLFace.GL_BACK, GLPolygon.GL_FILL);
-            glEnable(GLCapability.GL_COLOR_MATERIAL);
-
-            glGetIntegerv((uint)GLCapability.GL_VIEWPORT, vp);
-            iHeight = vp[3];
-
-            glRenderMode(GLRenderingMode.GL_SELECT);
-
-            glMatrixMode(GLMatrixModeList.GL_PROJECTION);
-            glPushMatrix();
-            glGetDoublev((uint)GLCapability.GL_PROJECTION_MATRIX, rot_mat);
-            glLoadIdentity();
-
-            gluPickMatrix(px - 1, iHeight - py + 1, 3, 3, vp);
-            glMultMatrixd(rot_mat);
-
-            for (iGroupIdx = 0; iGroupIdx < Model.Header.numGroups; iGroupIdx++)
-            {
-                glInitNames();
-
-                if (!Model.Groups[iGroupIdx].HiddenQ)
-                {
-                    for (iPolyIdx = Model.Groups[iGroupIdx].offsetPoly; 
-                         iPolyIdx < Model.Groups[iGroupIdx].offsetPoly + Model.Groups[iGroupIdx].numPoly;
-                         iPolyIdx++)
-                    {
-                        glColor4f(Model.Pcolors[iPolyIdx].R / 255.0f, 
-                                  Model.Pcolors[iPolyIdx].G / 255.0f, 
-                                  Model.Pcolors[iPolyIdx].B / 255.0f, 
-                                  Model.Pcolors[iPolyIdx].A / 255.0f);
-
-                        glColorMaterial(GLFace.GL_FRONT_AND_BACK, GLMaterialParameter.GL_AMBIENT_AND_DIFFUSE);
-
-                        glPushName((uint)iPolyIdx);
-                        glBegin(GLDrawMode.GL_TRIANGLES);
-                        for (iVertIdx = 0; iVertIdx < 3; iVertIdx++)
-                        {
-                            glNormal3f(Model.Normals[Model.NormalIndex[Model.Polys[iPolyIdx].Verts[iVertIdx]] +
-                                                                       Model.Groups[iGroupIdx].offsetVert].x,
-                                       Model.Normals[Model.NormalIndex[Model.Polys[iPolyIdx].Verts[iVertIdx]] +
-                                                                       Model.Groups[iGroupIdx].offsetVert].y,
-                                       Model.Normals[Model.NormalIndex[Model.Polys[iPolyIdx].Verts[iVertIdx]] +
-                                                                       Model.Groups[iGroupIdx].offsetVert].z);
-
-                            glVertex3f(Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + 
-                                                   Model.Groups[iGroupIdx].offsetVert].x,
-                                       Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + 
-                                                   Model.Groups[iGroupIdx].offsetVert].y,
-                                       Model.Verts[Model.Polys[iPolyIdx].Verts[iVertIdx] + 
-                                                   Model.Groups[iGroupIdx].offsetVert].z);
-                        }
-                        glEnd();
-                        glPopName();
-                    }
-                }
-            }
-            
-            glDisable(GLCapability.GL_POLYGON_OFFSET_FILL);
-            glPopMatrix();
-
-            iNumPolys = glRenderMode(GLRenderingMode.GL_RENDER);
-            iGetClosestPolygonResult = -1;
-            minZ = -1;
-
-            for (iPolyIdx = 0; iPolyIdx < iNumPolys; iPolyIdx++)
-            {
-                if (CompareLongs((long)minZ, selBuff[iPolyIdx * 4 + 1]) ||
-                    selBuff[iPolyIdx * 4 + 1] == minZ)
-                {
-                    minZ = selBuff[iPolyIdx * 4 + 1];
-                    iGetClosestPolygonResult = selBuff[iPolyIdx * 4 + 3];
-                }
-            }
-
-            glMatrixMode(GLMatrixModeList.GL_PROJECTION);
-            glPopMatrix();
-
-            return iGetClosestPolygonResult;
-        }
-
         public static int GetPolygonGroup(PModel Model, int iPolyIdx)
         {
             int iPolyCounter, iNextGroup;
@@ -3366,83 +3124,6 @@ namespace KimeraCS
 
         }
 
-        public static int GetClosestEdge(PModel Model, int iPolyIdx, int px, int py, ref float alpha)
-        {
-            int iGetClosestEdgeReturn;
-
-            Point3D tmpUP3D = new Point3D();
-            Point3D p1Proj, p2Proj, p3Proj;
-            Point3D p1, p2, p3;
-
-            float d1, d2, d3;
-
-            int height, offsetVerts;
-            int[] vp = new int[4];
-
-            glGetIntegerv((uint)GLCapability.GL_VIEWPORT, vp);
-            height = vp[3];
-
-            tmpUP3D.x = px;
-            tmpUP3D.y = height - py;
-            tmpUP3D.z = 0;
-
-            offsetVerts = Model.Groups[GetPolygonGroup(Model, iPolyIdx)].offsetVert;
-
-            // -- Commented in KimeraVB6
-            //glMatrixMode(GLMatrixModeList.GL_MODELVIEW);
-            //glPushMatrix();
-            //glScalef(Model.resizeX, Model.resizeY, Model.resizeZ);
-            //glRotatef(Model.rotateAlpha, 1, 0, 0);
-            //glRotatef(Model.rotateBeta, 0, 1, 0);
-            //glRotatef(Model.rotateGamma, 0, 0, 1);
-            //glTranslatef(Model.repositionX, Model.repositionY, Model.repositionZ);
-
-            p1Proj = GetVertexProjectedCoords(Model.Verts, Model.Polys[iPolyIdx].Verts[0] + offsetVerts);
-            p2Proj = GetVertexProjectedCoords(Model.Verts, Model.Polys[iPolyIdx].Verts[1] + offsetVerts);
-            p3Proj = GetVertexProjectedCoords(Model.Verts, Model.Polys[iPolyIdx].Verts[2] + offsetVerts);
-
-            p1 = CalculatePoint2LineProjection(tmpUP3D, p1Proj, p2Proj);
-            p2 = CalculatePoint2LineProjection(tmpUP3D, p2Proj, p3Proj);
-            p3 = CalculatePoint2LineProjection(tmpUP3D, p3Proj, p1Proj);
-
-            d1 = CalculateDistance(tmpUP3D, p1);
-            d2 = CalculateDistance(tmpUP3D, p2);
-            d3 = CalculateDistance(tmpUP3D, p3);
-
-            if (d1 > d2)
-            {
-                if (d2 > d3)
-                {
-                    iGetClosestEdgeReturn = 2;
-                    alpha = CalculatePoint2LineProjectionPosition(tmpUP3D, p3Proj, p1Proj);
-                }
-                else
-                {
-                    iGetClosestEdgeReturn = 1;
-                    alpha = CalculatePoint2LineProjectionPosition(tmpUP3D, p2Proj, p3Proj);
-                }
-            }
-            else
-            {
-                if (d1 > d3)
-                {
-                    iGetClosestEdgeReturn = 2;
-                    alpha = CalculatePoint2LineProjectionPosition(tmpUP3D, p3Proj, p1Proj);
-                }
-                else
-                {
-                    iGetClosestEdgeReturn = 0;
-                    alpha = CalculatePoint2LineProjectionPosition(tmpUP3D, p1Proj, p2Proj);
-                }
-            }
-
-            // -- Commented in KimeraVB6
-            //glMatrixMode(GLMatrixModeList.GL_MODELVIEW);
-            //glPopMatrix();
-
-            return iGetClosestEdgeReturn;
-        }
-
         public static void CopyVPColors(Color[] vpcolorsIn, ref Color[] vpcolorsOut)
         {
             int iVertIdx;
@@ -3466,16 +3147,16 @@ namespace KimeraCS
             CopyVPColors(Model.Pcolors, ref pcolorsOut);
         }
 
-        public static Point3D GetPointMirroredRelativeToPlane(Point3D tmpUP3D, float pA, float pB, float pC, float pD)
+        public static Vector3 GetPointMirroredRelativeToPlane(Vector3 tmpUP3D, float pA, float pB, float pC, float pD)
         {
-            Point3D iGetPointMirroredRelativeToPlaneResult = new Point3D();
+            Vector3 iGetPointMirroredRelativeToPlaneResult = new Vector3();
             float alpha;
 
-            alpha = (-pA * tmpUP3D.x - pB * tmpUP3D.y - pC * tmpUP3D.z - pD) / (pA * pA + pB * pB + pC * pC);
+            alpha = (-pA * tmpUP3D.X - pB * tmpUP3D.Y - pC * tmpUP3D.Z - pD) / (pA * pA + pB * pB + pC * pC);
 
-            iGetPointMirroredRelativeToPlaneResult.x = tmpUP3D.x + 2 * alpha * pA;
-            iGetPointMirroredRelativeToPlaneResult.y = tmpUP3D.y + 2 * alpha * pB;
-            iGetPointMirroredRelativeToPlaneResult.z = tmpUP3D.z + 2 * alpha * pC;
+            iGetPointMirroredRelativeToPlaneResult.X = tmpUP3D.X + 2 * alpha * pA;
+            iGetPointMirroredRelativeToPlaneResult.Y = tmpUP3D.Y + 2 * alpha * pB;
+            iGetPointMirroredRelativeToPlaneResult.Z = tmpUP3D.Z + 2 * alpha * pC;
 
             return iGetPointMirroredRelativeToPlaneResult;
         }
@@ -3483,7 +3164,7 @@ namespace KimeraCS
         public static void MirrorGroupRelativeToPlane(ref PModel Model, int iGroupIdx, float pA, float pB, float pC, float pD)
         {
             int iVertIdx, iPolyIdx, iTmp;
-            Point3D tmpP3D;
+            Vector3 tmpP3D;
 
             for (iVertIdx = Model.Groups[iGroupIdx].offsetVert; 
                  iVertIdx < Model.Groups[iGroupIdx].offsetVert + Model.Groups[iGroupIdx].numVert; 
@@ -3524,16 +3205,16 @@ namespace KimeraCS
             bool iDuplicateGroupResult = false;
             int iPolyIdx, iVertIdx, iTexCoordIdx;
 
-            Point3D[] aVerts;
+            Vector3[] aVerts;
             PPolygon[] aPolys;
-            Point2D[] aTexCoords = null;
+            Vector2[] aTexCoords = null;
             Color[] aVColors;
             Color[] aPColors;
 
             //  Don't duplicate empty groups
             if (Model.Groups[iGroupIdx].numVert > 0 && Model.Groups[iGroupIdx].numPoly > 0)
             {
-                aVerts = new Point3D[Model.Groups[iGroupIdx].numVert];
+                aVerts = new Vector3[Model.Groups[iGroupIdx].numVert];
                 aVColors = new Color[Model.Groups[iGroupIdx].numVert];
                 for (iVertIdx = 0;
                      iVertIdx < Model.Groups[iGroupIdx].numVert;
@@ -3557,7 +3238,7 @@ namespace KimeraCS
 
                 if (Model.Groups[iGroupIdx].texFlag == 1)
                 {
-                    aTexCoords = new Point2D[Model.Groups[iGroupIdx].numVert];
+                    aTexCoords = new Vector2[Model.Groups[iGroupIdx].numVert];
                     for (iTexCoordIdx = 0; 
                          iTexCoordIdx < Model.Groups[iGroupIdx].numVert; 
                          iTexCoordIdx++)
@@ -3598,17 +3279,17 @@ namespace KimeraCS
             }
         }
 
-        public static Point3D GetPointInLine(Point3D p1, Point3D p2, float alpha)
+        public static Vector3 GetPointInLine(Vector3 p1, Vector3 p2, float alpha)
         {
-            return new Point3D(p1.x + (p2.x - p1.x) * alpha,
-                               p1.y + (p2.y - p1.y) * alpha,
-                               p1.z + (p2.z - p1.z) * alpha);
+            return new Vector3(p1.X + (p2.X - p1.X) * alpha,
+                               p1.Y + (p2.Y - p1.Y) * alpha,
+                               p1.Z + (p2.Z - p1.Z) * alpha);
         }
 
-        public static Point2D GetPointInLine2D(Point2D p1, Point2D p2, float alpha)
+        public static Vector2 GetPointInLine2D(Vector2 p1, Vector2 p2, float alpha)
         {
-            return new Point2D(p1.x + (p2.x - p1.x) * alpha,
-                               p1.y + (p2.y - p1.y) * alpha);
+            return new Vector2(p1.X + (p2.X - p1.X) * alpha,
+                               p1.Y + (p2.Y - p1.Y) * alpha);
         }
 
         public static Color CombineColor(Color colA, Color colB)
@@ -3619,7 +3300,7 @@ namespace KimeraCS
                                   (colA.B + colB.B) / 2);
         }
 
-        public static int FindVertexInGroup(PModel Model, Point3D vPoint3D, int iGroupIdx)
+        public static int FindVertexInGroup(PModel Model, Vector3 vPoint3D, int iGroupIdx)
         {
             int iVertIdx;
             int iFindVertexInGroupResult;
@@ -3630,9 +3311,9 @@ namespace KimeraCS
             while (iVertIdx < Model.Groups[iGroupIdx].offsetVert + Model.Groups[iGroupIdx].numVert &&
                    !bFound)
             {
-                if (Model.Verts[iVertIdx].x == vPoint3D.x &&
-                    Model.Verts[iVertIdx].y == vPoint3D.y &&
-                    Model.Verts[iVertIdx].z == vPoint3D.z)
+                if (Model.Verts[iVertIdx].X == vPoint3D.X &&
+                    Model.Verts[iVertIdx].Y == vPoint3D.Y &&
+                    Model.Verts[iVertIdx].Z == vPoint3D.Z)
                 {
                     bFound = true;
                 }
@@ -3646,7 +3327,7 @@ namespace KimeraCS
         }
 
         public static int AddVertex(ref PModel Model, int iGroupIdx, int iInputVertIdx, 
-                                    Point3D vPoint3D, Color vColor)
+                                    Vector3 vPoint3D, Color vColor)
         {
             //  -------- Warning! Causes the Normals to be inconsistent if lights are disabled.------------------
             //  --------------------------------Must call ComputeNormals ----------------------------------------
@@ -3734,13 +3415,13 @@ namespace KimeraCS
 
          public static void MoveVertex(ref PModel Model, int iVertIdx, float x, float y, float z)
         {
-            Point3D tmpUP3D = new Point3D(x, y, z);
+            Vector3 tmpUP3D = new Vector3(x, y, z);
 
             tmpUP3D = GetUnProjectedCoords(tmpUP3D);
 
-            Model.Verts[iVertIdx].x = tmpUP3D.x;
-            Model.Verts[iVertIdx].y = tmpUP3D.y;
-            Model.Verts[iVertIdx].z = tmpUP3D.z;
+            Model.Verts[iVertIdx].X = tmpUP3D.X;
+            Model.Verts[iVertIdx].Y = tmpUP3D.Y;
+            Model.Verts[iVertIdx].Z = tmpUP3D.Z;
         }
 
         public static int GetVertexGroup(PModel Model, int iVertIdx)
@@ -3793,12 +3474,13 @@ namespace KimeraCS
 
 
             // We can add also the New Pcolor of the PPoly
+            // Use tmpPPoly.Verts which contains absolute vertex indices before adjustment
             for (iVertIdx = 0; iVertIdx < 3; iVertIdx++)
             {
                 //  tmpA += Model.Vcolors[vertsIndexBuff[iVertIdx]].A;  -- Commented in KimeraVB6
-                tmpR += Model.Vcolors[tmpVNewPoly[iVertIdx]].R;
-                tmpG += Model.Vcolors[tmpVNewPoly[iVertIdx]].G;
-                tmpB += Model.Vcolors[tmpVNewPoly[iVertIdx]].B;
+                tmpR += Model.Vcolors[tmpPPoly.Verts[iVertIdx]].R;
+                tmpG += Model.Vcolors[tmpPPoly.Verts[iVertIdx]].G;
+                tmpB += Model.Vcolors[tmpPPoly.Verts[iVertIdx]].B;
             }
             Model.Pcolors[iPolyCounter] = Color.FromArgb(255, tmpR / 3, tmpG / 3, tmpB / 3);
 
@@ -3864,21 +3546,19 @@ namespace KimeraCS
             // Check Add Vertex result
             if (iVertResult == -1)
             {
-                MessageBox.Show("There has been some issue adding the New Poly vertices into the " +
-                                "array of vertices.", "Warning");
+                throw new KimeraException(
+                    "There has been some issue adding the New Poly vertices into the array of vertices.");
             }
-            else
-            {
-                // Add the New Poly to the Polys array of the Group
-                // Now we need to put the New Poly in the interval of polys for that Group
-                // We will take advantage of this and will add also the Poly color
-                iPolyResult = InsertPPolyIntoGroup(ref Model, tmpPPoly, iGroupIdx);
 
-                if (iPolyResult == -1)
-                {
-                    MessageBox.Show("There has been some issue adding the New Poly into the " +
-                                    "array of polys.", "Warning");
-                }
+            // Add the New Poly to the Polys array of the Group
+            // Now we need to put the New Poly in the interval of polys for that Group
+            // We will take advantage of this and will add also the Poly color
+            iPolyResult = InsertPPolyIntoGroup(ref Model, tmpPPoly, iGroupIdx);
+
+            if (iPolyResult == -1)
+            {
+                throw new KimeraException(
+                    "There has been some issue adding the New Poly into the array of polys.");
             }
 
             ComputeNormals(ref Model);
@@ -3887,9 +3567,9 @@ namespace KimeraCS
         }
 
         //public static void OrderVertices(PModel Model, ref int[] vertBuff)
-        public static void OrderVertices(Point3D[] inP3DVertexArray, ref ushort[] iPolyIndices)
+        public static void OrderVertices(Vector3[] inP3DVertexArray, ref ushort[] iPolyIndices)
         {
-            Point3D v1, v2, v3;
+            Vector3 v1, v2, v3;
             ushort iTmpPolyIdx;
 
             // -- Commented in KimeraVB6
@@ -3905,31 +3585,31 @@ namespace KimeraCS
             v2 = GetVertexProjectedCoords(inP3DVertexArray, iPolyIndices[1]);
             v3 = GetVertexProjectedCoords(inP3DVertexArray, iPolyIndices[2]);
 
-            if (CalculateNormal(v1, v2, v3).z > 0)
+            if (CalculateNormal(v1, v2, v3).Z > 0)
             {
                 iTmpPolyIdx = iPolyIndices[0];
                 iPolyIndices[0] = iPolyIndices[1];
                 iPolyIndices[1] = iTmpPolyIdx;
 
-                if (CalculateNormal(v2, v1, v3).z > 0)
+                if (CalculateNormal(v2, v1, v3).Z > 0)
                 {
                     iTmpPolyIdx = iPolyIndices[1];
                     iPolyIndices[1] = iPolyIndices[2];
                     iPolyIndices[2] = iTmpPolyIdx;
 
-                    if (CalculateNormal(v2, v3, v1).z > 0)
+                    if (CalculateNormal(v2, v3, v1).Z > 0)
                     {
                         iTmpPolyIdx = iPolyIndices[0];
                         iPolyIndices[0] = iPolyIndices[1];
                         iPolyIndices[1] = iTmpPolyIdx;
 
-                        if (CalculateNormal(v3, v2, v1).z > 0)
+                        if (CalculateNormal(v3, v2, v1).Z > 0)
                         {
                             iTmpPolyIdx = iPolyIndices[1];
                             iPolyIndices[1] = iPolyIndices[2];
                             iPolyIndices[2] = iTmpPolyIdx;
 
-                            if (CalculateNormal(v3, v1, v2).z > 0)
+                            if (CalculateNormal(v3, v1, v2).Z > 0)
                             {
                                 iTmpPolyIdx = iPolyIndices[0];
                                 iPolyIndices[0] = iPolyIndices[1];
@@ -3946,7 +3626,7 @@ namespace KimeraCS
         }
 
         public static bool CutEdgeAtPoint(ref PModel Model, int iPolyIdx, int iEdgeIdx, 
-                                          Point3D intersectionPoint, Point2D intersectionTexCoord)
+                                          Vector3 intersectionPoint, Vector2 intersectionTexCoord)
         {
             int iGroupIdx, iVertIdx0, iVertIdx1, iVertIdx2, iVertIdxNew;
             ushort[] vBuff1 = new ushort[3];
@@ -4030,18 +3710,18 @@ namespace KimeraCS
 
             if (Model.Groups[iGroupIdx].texFlag == 1)
             {
-                Model.TexCoords[Model.Groups[iGroupIdx].offsetTex + iVertIdxNew - Model.Groups[iGroupIdx].offsetVert].x = 
-                    intersectionTexCoord.x;
+                Model.TexCoords[Model.Groups[iGroupIdx].offsetTex + iVertIdxNew - Model.Groups[iGroupIdx].offsetVert].X = 
+                    intersectionTexCoord.X;
 
-                Model.TexCoords[Model.Groups[iGroupIdx].offsetTex + iVertIdxNew - Model.Groups[iGroupIdx].offsetVert].y = 
-                    intersectionTexCoord.y;
+                Model.TexCoords[Model.Groups[iGroupIdx].offsetTex + iVertIdxNew - Model.Groups[iGroupIdx].offsetVert].Y = 
+                    intersectionTexCoord.Y;
             }
 
             return true;
         }
         
         //  Find the first edge between v1 and v2 (poly and edge id)
-        public static bool FindNextAdjacentPolyEdge(PModel Model, Point3D v1Point3D, Point3D v2Point3D,
+        public static bool FindNextAdjacentPolyEdge(PModel Model, Vector3 v1Point3D, Vector3 v2Point3D,
                                                     ref int iFromPolyIdx, ref int iEdgeIdx)
         {
             int iPolyIdx, iGroupIdx, offsetVert;
@@ -4100,7 +3780,7 @@ namespace KimeraCS
         }
 
         //  This version of the function find the next matching edge after the one given as parameter
-        public static bool FindNextAdjacentPolyEdgeForward(PModel Model, Point3D v1Point3D, Point3D v2Point3D, 
+        public static bool FindNextAdjacentPolyEdgeForward(PModel Model, Vector3 v1Point3D, Vector3 v2Point3D, 
                                                            ref int iGroupIdx, ref int iFromPolyIdx, ref int iEdgeIdx)
         {
             int iPolyIdx, offsetVert;
@@ -4164,7 +3844,7 @@ namespace KimeraCS
         public static int GetEqualVertices(PModel Model, int iMatchVertIdx, ref List<int> lstVerts)
         {
             int iVertIdx, iGroupIdx;
-            Point3D tmpVPoint3D;
+            Vector3 tmpVPoint3D;
             HashSet<int> lstVertsUnique = new HashSet<int>();
 
             tmpVPoint3D = Model.Verts[iMatchVertIdx];
@@ -4191,15 +3871,15 @@ namespace KimeraCS
 
         public static bool CutPolygonThroughPlane(ref PModel Model, int iInputPolyIdx, int iGroupIdx,
                                                   float pA, float pB, float pC, float pD,
-                                                  ref List<Point3D> knownPlaneVPoints)
+                                                  ref List<Vector3> knownPlaneVPoints)
         {
             int iPolyIdx, iEdgeIdx, offsetTex, offsetVert, numKnownPlaneVPoints;
-            Point3D up3DPolyNormal;
+            Vector3 up3DPolyNormal;
             bool isPararlelQ, equalityValidQ, cutQ;
             float fEquality, fLambdaMultPlane, kPlane, alphaPlane;
             int p1Idx, p2Idx, t1Idx, t2Idx, iOldGroupIdx;
-            Point3D intersectionPoint;
-            Point2D intersectionTexCoord = new Point2D();
+            Vector3 intersectionPoint;
+            Vector2 intersectionTexCoord = new Vector2();
             int vIndexRectify;
             List<int> vEqualVIndices = new List<int>();
             bool p1IsContainedQ, p2IsContainedQ;
@@ -4223,42 +3903,42 @@ namespace KimeraCS
             equalityValidQ = false;
             fEquality = 0;
 
-            if (up3DPolyNormal.x == 0 || pA == 0)
+            if (up3DPolyNormal.X == 0 || pA == 0)
             {
-                isPararlelQ = Math.Abs(up3DPolyNormal.x - pA) < 0.0001f;
+                isPararlelQ = Math.Abs(up3DPolyNormal.X - pA) < 0.0001f;
             }
             else
             {
                 equalityValidQ = true;
-                fEquality = pA / up3DPolyNormal.x;
+                fEquality = pA / up3DPolyNormal.X;
             }
 
-            if (up3DPolyNormal.y == 0 || pB == 0)
+            if (up3DPolyNormal.Y == 0 || pB == 0)
             {
-                isPararlelQ = isPararlelQ && (Math.Abs(up3DPolyNormal.y - pB) < 0.0001f);
+                isPararlelQ = isPararlelQ && (Math.Abs(up3DPolyNormal.Y - pB) < 0.0001f);
             }
             else
             {
                 if (equalityValidQ)
                 {
-                    isPararlelQ = isPararlelQ && (Math.Abs((pB / up3DPolyNormal.y) - fEquality) < 0.0001f);
+                    isPararlelQ = isPararlelQ && (Math.Abs((pB / up3DPolyNormal.Y) - fEquality) < 0.0001f);
                 }
                 else
                 {
                     equalityValidQ = true;
-                    fEquality = pB / up3DPolyNormal.y;
+                    fEquality = pB / up3DPolyNormal.Y;
                 }
             }
 
-            if (up3DPolyNormal.z == 0 || pC == 0)
+            if (up3DPolyNormal.Z == 0 || pC == 0)
             {
-                isPararlelQ = isPararlelQ && (up3DPolyNormal.z == pC);
+                isPararlelQ = isPararlelQ && (up3DPolyNormal.Z == pC);
             }
             else
             {
                 if (equalityValidQ)
                 {
-                    isPararlelQ = isPararlelQ && (Math.Abs((pC / up3DPolyNormal.z) - fEquality) < 0.0001f);
+                    isPararlelQ = isPararlelQ && (Math.Abs((pC / up3DPolyNormal.Z) - fEquality) < 0.0001f);
                 }
             }
 
@@ -4295,10 +3975,10 @@ namespace KimeraCS
                     }
 
                     //  If they aren't, find the cut point.
-                    fLambdaMultPlane = -pA * Model.Verts[p1Idx].x - pB * Model.Verts[p1Idx].y - pC * Model.Verts[p1Idx].z;
+                    fLambdaMultPlane = -pA * Model.Verts[p1Idx].X - pB * Model.Verts[p1Idx].Y - pC * Model.Verts[p1Idx].Z;
                     kPlane = fLambdaMultPlane - pD;
 
-                    fLambdaMultPlane = fLambdaMultPlane + pA * Model.Verts[p2Idx].x + pB * Model.Verts[p2Idx].y + pC * Model.Verts[p2Idx].z;
+                    fLambdaMultPlane = fLambdaMultPlane + pA * Model.Verts[p2Idx].X + pB * Model.Verts[p2Idx].Y + pC * Model.Verts[p2Idx].Z;
 
                     if (Math.Abs(fLambdaMultPlane) > 0.0000001f && kPlane != 0)
                     {
@@ -4315,7 +3995,7 @@ namespace KimeraCS
                             CheckModelConsistency(ref Model);
                             iGroupIdx = GetPolygonGroup(Model, iInputPolyIdx);
 
-                            while (FindNextAdjacentPolyEdgeForward(EditedPModel, Model.Verts[p1Idx], Model.Verts[p2Idx],
+                            while (FindNextAdjacentPolyEdgeForward(Model, Model.Verts[p1Idx], Model.Verts[p2Idx],
                                                                    ref iGroupIdx, ref iInputPolyIdx, ref iEdgeIdx))
                             {
                                 //  Must recompute the texture junction point everytime we go beyond a textured
@@ -4335,7 +4015,7 @@ namespace KimeraCS
                                     iOldGroupIdx = iGroupIdx;
                                 }
 
-                                cutQ = CutEdgeAtPoint(ref EditedPModel, iInputPolyIdx, iEdgeIdx, 
+                                cutQ = CutEdgeAtPoint(ref Model, iInputPolyIdx, iEdgeIdx,
                                                       intersectionPoint, intersectionTexCoord);
                             }
 
@@ -4383,7 +4063,7 @@ namespace KimeraCS
 
         public static void CutPModelThroughPlane(ref PModel Model, 
                                                  float pA, float pB, float pC, float pD,
-                                                 ref List<Point3D> knownPlaneVPoints)
+                                                 ref List<Vector3> knownPlaneVPoints)
         {
             int iGroupIdx, iPolyIdx;
             int offsetPoly;
@@ -4408,62 +4088,64 @@ namespace KimeraCS
             }
         }
 
-        public static Point3D GetPoint3DOrthogonalProjection(Point3D uPoint3D, float pA, float pB, float pC, float pD)
+        public static Vector3 GetPoint3DOrthogonalProjection(Vector3 uPoint3D, float pA, float pB, float pC, float pD)
         {
             float alpha;
 
-            alpha = (-pA * uPoint3D.x - pB * uPoint3D.y - pC * uPoint3D.z - pD) / (pA * pA + pB + pB + pC * pC);
+            alpha = (-pA * uPoint3D.X - pB * uPoint3D.Y - pC * uPoint3D.Z - pD) / (pA * pA + pB + pB + pC * pC);
 
-            return new Point3D(uPoint3D.x + alpha * pA,
-                               uPoint3D.y + alpha * pB,
-                               uPoint3D.z + alpha * pC);
+            return new Vector3(uPoint3D.X + alpha * pA,
+                               uPoint3D.Y + alpha * pB,
+                               uPoint3D.Z + alpha * pC);
         }
 
-        public static bool IsPoint3DUnderPlane(Point3D uPoint3D, float pA, float pB, float pC, float pD)
+        public static bool IsPoint3DUnderPlane(Vector3 uPoint3D, float pA, float pB, float pC, float pD)
         {
-            Point3D orthogonalProjectionP3D;
-            Point3D vectP3D;
-            Point3D vectNormP3D;
+            Vector3 orthogonalProjectionP3D;
+            Vector3 vectP3D;
+            Vector3 vectNormP3D;
 
             orthogonalProjectionP3D = GetPoint3DOrthogonalProjection(uPoint3D, pA, pB, pC, pD);
 
-            vectP3D = new Point3D(orthogonalProjectionP3D.x - uPoint3D.x,
-                                  orthogonalProjectionP3D.y - uPoint3D.y,
-                                  orthogonalProjectionP3D.z - uPoint3D.z);
+            vectP3D = new Vector3(orthogonalProjectionP3D.X - uPoint3D.X,
+                                  orthogonalProjectionP3D.Y - uPoint3D.Y,
+                                  orthogonalProjectionP3D.Z - uPoint3D.Z);
 
             vectNormP3D = Normalize(vectP3D);
 
-            return !(Math.Abs(pA - vectNormP3D.x) < 0.0001f &&
-                     Math.Abs(pB - vectNormP3D.y) < 0.0001f &&
-                     Math.Abs(pC - vectNormP3D.z) < 0.0001f &&
+            return !(Math.Abs(pA - vectNormP3D.X) < 0.0001f &&
+                     Math.Abs(pB - vectNormP3D.Y) < 0.0001f &&
+                     Math.Abs(pC - vectNormP3D.Z) < 0.0001f &&
                      !(CalculateDistance(uPoint3D, orthogonalProjectionP3D) < 0.0001f));
         }
 
-        public static bool IsPoint3DAbovePlane(Point3D uPoint3D, float pA, float pB, float pC, float pD)
+        public static bool IsPoint3DAbovePlane(Vector3 uPoint3D, float pA, float pB, float pC, float pD)
         {
-            Point3D orthogonalProjectionP3D;
-            Point3D vectP3D;
-            Point3D vectNormP3D;
+            Vector3 orthogonalProjectionP3D;
+            Vector3 vectP3D;
+            Vector3 vectNormP3D;
 
             orthogonalProjectionP3D = GetPoint3DOrthogonalProjection(uPoint3D, pA, pB, pC, pD);
 
-            vectP3D = new Point3D(orthogonalProjectionP3D.x - uPoint3D.x,
-                                  orthogonalProjectionP3D.y - uPoint3D.y,
-                                  orthogonalProjectionP3D.z - uPoint3D.z);
+            vectP3D = new Vector3(orthogonalProjectionP3D.X - uPoint3D.X,
+                                  orthogonalProjectionP3D.Y - uPoint3D.Y,
+                                  orthogonalProjectionP3D.Z - uPoint3D.Z);
 
             vectNormP3D = Normalize(vectP3D);
 
-            return  (Math.Abs(pA - vectNormP3D.x) < 0.0001f &&
-                     Math.Abs(pB - vectNormP3D.y) < 0.0001f &&
-                     Math.Abs(pC - vectNormP3D.z) < 0.0001f &&
+            return  (Math.Abs(pA - vectNormP3D.X) < 0.0001f &&
+                     Math.Abs(pB - vectNormP3D.Y) < 0.0001f &&
+                     Math.Abs(pC - vectNormP3D.Z) < 0.0001f &&
                      !(CalculateDistance(uPoint3D, orthogonalProjectionP3D) < 0.0001f));
 
         }
 
-        public static void EraseHemisphereVertices(ref PModel Model, float pA, float pB, float pC, float pD,
-                                                   bool underPlaneQ, ref List<Point3D> knownPlaneVPoints)
+        public static int EraseHemisphereVertices(ref PModel Model, float pA, float pB, float pC, float pD,
+                                                   bool underPlaneQ, ref List<Vector3> knownPlaneVPoints,
+                                                   bool removeTextureCoords)
         {
-            int iGroupIdx, iPolyIdx, iVertIdx, offsetVert, offsetPoly, iActualVertIdx, kppi;
+            int iGroupIdx, iPolyIdx, iVertIdx, offsetVert, offsetPoly, iActualVertIdx, kppi,
+                result = 1;
             bool atLeastOneSparedQ, foundQ;
 
             for (iGroupIdx = 0; iGroupIdx < Model.Header.numGroups; iGroupIdx++)
@@ -4516,21 +4198,22 @@ namespace KimeraCS
 
             if (Model.Header.numPolys == 1)
             {
-                MessageBox.Show("A .P Model must have at least one polygon. The last triangle was spared.",
-                                "Information", MessageBoxButtons.OK);
+                // P model must have at least one polygon
+                result = 2;
             }
 
             KillUnusedVertices(ref Model);
 
-            RepairGroups(ref Model);
+            RepairGroups(ref Model, removeTextureCoords);
 
             ComputeNormals(ref Model);
             ComputeEdges(ref Model);
+            return result;
         }
 
         public static void ApplyPModelTransformation(ref PModel Model, double[] transMatrix)
         {
-            Point3D tmpPoint3D = new Point3D();
+            Vector3 tmpPoint3D = new Vector3();
             int iVertIdx;
 
             for (iVertIdx = 0; iVertIdx < Model.Header.numVerts; iVertIdx++)
@@ -4551,19 +4234,19 @@ namespace KimeraCS
 
             for (iVertIdx = 0; iVertIdx < Model.Header.numVerts; iVertIdx++)
             {
-                if (Model.Verts[iVertIdx].z > fCentralZ)
+                if (Model.Verts[iVertIdx].Z > fCentralZ)
                 {
                     if (fMaxDiff == 0) fFactor = 1;
-                    else fFactor = (float)(1 + (1 - Math.Abs(Model.Verts[iVertIdx].z - fCentralZ) / fMaxDiff) * 0.1);
+                    else fFactor = (float)(1 + (1 - Math.Abs(Model.Verts[iVertIdx].Z - fCentralZ) / fMaxDiff) * 0.1);
                 }
                 else
                 {
                     if (fMinDiff == 0) fFactor = 1;
-                    else fFactor = (float)(1 + (1 - Math.Abs(fCentralZ - Model.Verts[iVertIdx].z) / fMinDiff) * 0.1);
+                    else fFactor = (float)(1 + (1 - Math.Abs(fCentralZ - Model.Verts[iVertIdx].Z) / fMinDiff) * 0.1);
                 }
 
-                Model.Verts[iVertIdx].x *= fFactor;
-                Model.Verts[iVertIdx].y *= fFactor;
+                Model.Verts[iVertIdx].X *= fFactor;
+                Model.Verts[iVertIdx].Y *= fFactor;
             }
         }
 
@@ -4578,19 +4261,19 @@ namespace KimeraCS
 
             for (iVertIdx = 0; iVertIdx < Model.Header.numVerts; iVertIdx++)
             {
-                if (Model.Verts[iVertIdx].z > fCentralZ)
+                if (Model.Verts[iVertIdx].Z > fCentralZ)
                 {
                     if (fMaxDiff == 0) fFactor = 1;
-                    else fFactor = (float)(1 + (1 - Math.Abs(Model.Verts[iVertIdx].z - fCentralZ) / fMaxDiff) * 0.1);
+                    else fFactor = (float)(1 + (1 - Math.Abs(Model.Verts[iVertIdx].Z - fCentralZ) / fMaxDiff) * 0.1);
                 }
                 else
                 {
                     if (fMinDiff == 0) fFactor = 1;
-                    else fFactor = (float)(1 + (1 - Math.Abs(fCentralZ - Model.Verts[iVertIdx].z) / fMinDiff) * 0.1);
+                    else fFactor = (float)(1 + (1 - Math.Abs(fCentralZ - Model.Verts[iVertIdx].Z) / fMinDiff) * 0.1);
                 }
 
-                Model.Verts[iVertIdx].x /= fFactor;
-                Model.Verts[iVertIdx].y /= fFactor;
+                Model.Verts[iVertIdx].X /= fFactor;
+                Model.Verts[iVertIdx].Y /= fFactor;
             }
         }
 
@@ -4625,9 +4308,9 @@ namespace KimeraCS
             return iNumPolys;
         }
 
-        public static float GetVertexProjectedDepth(ref Point3D[] lstVerts, int iVertIdx)
+        public static float GetVertexProjectedDepth(ref Vector3[] lstVerts, int iVertIdx)
         {
-            glClear(GLBufferMask.GL_DEPTH_BUFFER_BIT);
+            GL.Clear(ClearBufferMask.DepthBufferBit);
             return (float)GetDepthZ(lstVerts[iVertIdx]);
         }
 
@@ -4777,9 +4460,9 @@ namespace KimeraCS
 //                                Model.Groups[iGroupIdx].offsetVert;
 
 //                iVertexNormalsIdx = stVertexNormals.
-//                        FindIndex(x => x.p3DVertex.x == Model.Verts[iActualVertex].x &&
-//                                       x.p3DVertex.y == Model.Verts[iActualVertex].y &&
-//                                       x.p3DVertex.z == Model.Verts[iActualVertex].z);
+//                        FindIndex(x => x.p3DVertex.X == Model.Verts[iActualVertex].X &&
+//                                       x.p3DVertex.Y == Model.Verts[iActualVertex].Y &&
+//                                       x.p3DVertex.Z == Model.Verts[iActualVertex].Z);
 
 //                if (iVertexNormalsIdx == -1)
 //                {
@@ -4787,7 +4470,7 @@ namespace KimeraCS
 
 
 //                    stTmpVertexNormals.p3DVertex = Model.Verts[iActualVertex];
-//                    stTmpVertexNormals.p3DNormal = new Point3D(p3DNormal.x, p3DNormal.y, p3DNormal.z);
+//                    stTmpVertexNormals.p3DNormal = new Point3D(p3DNormal.X, p3DNormal.Y, p3DNormal.Z);
 
 //                    stTmpVertexNormals.lstVertexIndexData = new List<STVertexIndexData>();
 
@@ -4856,12 +4539,12 @@ namespace KimeraCS
 
 //            Model.NormalIndex[itmVertexIndexData.ActualVertex] = itmVertexIndexData.ActualVertex;
 
-//            Model.Normals[itmVertexIndexData.ActualVertex].x =
-//                -itmVertexNormal.p3DNormal.x / itmVertexNormal.lstVertexIndexData.Count;
-//            Model.Normals[itmVertexIndexData.ActualVertex].y =
-//                -itmVertexNormal.p3DNormal.y / itmVertexNormal.lstVertexIndexData.Count;
-//            Model.Normals[itmVertexIndexData.ActualVertex].z =
-//                -itmVertexNormal.p3DNormal.z / itmVertexNormal.lstVertexIndexData.Count;
+//            Model.Normals[itmVertexIndexData.ActualVertex].X =
+//                -itmVertexNormal.p3DNormal.X / itmVertexNormal.lstVertexIndexData.Count;
+//            Model.Normals[itmVertexIndexData.ActualVertex].Y =
+//                -itmVertexNormal.p3DNormal.Y / itmVertexNormal.lstVertexIndexData.Count;
+//            Model.Normals[itmVertexIndexData.ActualVertex].Z =
+//                -itmVertexNormal.p3DNormal.Z / itmVertexNormal.lstVertexIndexData.Count;
 
 //            Model.Normals[itmVertexIndexData.ActualVertex] =
 //                                Normalize(Model.Normals[itmVertexIndexData.ActualVertex]);

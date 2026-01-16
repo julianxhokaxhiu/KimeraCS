@@ -1,5 +1,5 @@
 ﻿// Info of this comes from:
-// https://wiki.xentax.com/index.php/Playstation_TMD
+// https://wiki.Xentax.com/index.php/Playstation_TMD
 
 //Specific info about some fields of the structures:
 
@@ -73,26 +73,19 @@
 using System;
 using System.IO;
 using System.Drawing;
-using System.Runtime.InteropServices;
-using System.Windows.Forms;
-using System.Collections.Generic;
-using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
 using System.Globalization;
+using OpenTK.Mathematics;
 
-namespace KimeraCS
+namespace KimeraCS.Core
 {
-
-    using Defines;
 
     using static FF7Skeleton;
     using static FF7PModel;
 
     using static Utils;
-    using static FileTools;
 
-    public class FF7TMDModel
+    public static class FF7TMDModel
     {
         public const int TMD_PADDING = 12;
 
@@ -359,68 +352,74 @@ namespace KimeraCS
             fileBuffer = File.ReadAllBytes(strTMDFullFileName);
 
 
-            //// Read TMD Model structure.
-            // Header
-            mTMDModel.TMDHeader = new TMD_HEADER();
-            ReadTMDHeader(fileBuffer, ref fileBufferPos, ref mTMDModel.TMDHeader, strTMDFullFileName);
-
-            // Objects
-            mTMDModel.TMDObjectList = new TMD_OBJECT[mTMDModel.TMDHeader.nObjects];
-            for (iCountObj = 0; iCountObj < mTMDModel.TMDHeader.nObjects; iCountObj++)
+            try
             {
-                // Read Object
-                ReadTMDObject(fileBuffer, ref fileBufferPos, ref mTMDModel.TMDObjectList[iCountObj]);
+                //// Read TMD Model structure.
+                // Header
+                mTMDModel.TMDHeader = new TMD_HEADER();
+                ReadTMDHeader(fileBuffer, ref fileBufferPos, ref mTMDModel.TMDHeader, strTMDFullFileName);
 
-                // Read Object Data
-                // Read Primitives
-                mTMDModel.TMDObjectList[iCountObj].TMDPrimitiveList =
-                        new TMD_PRIMITIVE_HEADER[mTMDModel.TMDObjectList[iCountObj].nPrimitives];
-
-                mTMDModel.TMDObjectList[iCountObj].TMDPrimitiveListPacket =
-                        new TMD_PRIMITIVE_PACKET[mTMDModel.TMDObjectList[iCountObj].nPrimitives];
-
-                fileBufferPosItems = mTMDModel.TMDObjectList[iCountObj].offsetPrimitives + TMD_PADDING;
-
-                for (iCountItem = 0; iCountItem < mTMDModel.TMDObjectList[iCountObj].nPrimitives; iCountItem++)
+                // Objects
+                mTMDModel.TMDObjectList = new TMD_OBJECT[mTMDModel.TMDHeader.nObjects];
+                for (iCountObj = 0; iCountObj < mTMDModel.TMDHeader.nObjects; iCountObj++)
                 {
-                    // Read Primitive
-                    ReadTMDPrimitive(fileBuffer, ref fileBufferPosItems,
-                                     ref mTMDModel.TMDObjectList[iCountObj].TMDPrimitiveList[iCountItem]);
+                    // Read Object
+                    ReadTMDObject(fileBuffer, ref fileBufferPos, ref mTMDModel.TMDObjectList[iCountObj]);
 
-                    // Read Primitive Packet
-                    ReadTMDPrimitivePacket(fileBuffer, ref fileBufferPosItems, 
-                                           mTMDModel.TMDObjectList[iCountObj].TMDPrimitiveList[iCountItem].mode,
-                                           ref mTMDModel.TMDObjectList[iCountObj].TMDPrimitiveListPacket[iCountItem]);
+                    // Read Object Data
+                    // Read Primitives
+                    mTMDModel.TMDObjectList[iCountObj].TMDPrimitiveList =
+                            new TMD_PRIMITIVE_HEADER[mTMDModel.TMDObjectList[iCountObj].nPrimitives];
+
+                    mTMDModel.TMDObjectList[iCountObj].TMDPrimitiveListPacket =
+                            new TMD_PRIMITIVE_PACKET[mTMDModel.TMDObjectList[iCountObj].nPrimitives];
+
+                    fileBufferPosItems = mTMDModel.TMDObjectList[iCountObj].offsetPrimitives + TMD_PADDING;
+
+                    for (iCountItem = 0; iCountItem < mTMDModel.TMDObjectList[iCountObj].nPrimitives; iCountItem++)
+                    {
+                        // Read Primitive
+                        ReadTMDPrimitive(fileBuffer, ref fileBufferPosItems,
+                                         ref mTMDModel.TMDObjectList[iCountObj].TMDPrimitiveList[iCountItem]);
+
+                        // Read Primitive Packet
+                        ReadTMDPrimitivePacket(fileBuffer, ref fileBufferPosItems,
+                                               mTMDModel.TMDObjectList[iCountObj].TMDPrimitiveList[iCountItem].mode,
+                                               ref mTMDModel.TMDObjectList[iCountObj].TMDPrimitiveListPacket[iCountItem]);
+                    }
+
+
+                    // Read Vertices
+                    mTMDModel.TMDObjectList[iCountObj].TMDVertexList =
+                            new TMD_VERTEX[mTMDModel.TMDObjectList[iCountObj].nVerts];
+
+                    fileBufferPosItems = mTMDModel.TMDObjectList[iCountObj].offsetVerts + TMD_PADDING;
+
+                    ReadTMDVertices(fileBuffer, fileBufferPosItems, mTMDModel.TMDObjectList[iCountObj].nVerts,
+                                    ref mTMDModel.TMDObjectList[iCountObj].TMDVertexList);
+
+
+                    // Read Normals
+                    mTMDModel.TMDObjectList[iCountObj].TMDNormalList =
+                            new TMD_NORMAL[mTMDModel.TMDObjectList[iCountObj].nNormals];
+
+                    fileBufferPosItems = mTMDModel.TMDObjectList[iCountObj].offsetNormals + TMD_PADDING;
+
+                    ReadTMDNormals(fileBuffer, fileBufferPosItems, mTMDModel.TMDObjectList[iCountObj].nNormals,
+                                   ref mTMDModel.TMDObjectList[iCountObj].TMDNormalList);
                 }
-
-
-                // Read Vertices
-                mTMDModel.TMDObjectList[iCountObj].TMDVertexList =
-                        new TMD_VERTEX[mTMDModel.TMDObjectList[iCountObj].nVerts];
-
-                fileBufferPosItems = mTMDModel.TMDObjectList[iCountObj].offsetVerts + TMD_PADDING;
-
-                ReadTMDVertices(fileBuffer, fileBufferPosItems, mTMDModel.TMDObjectList[iCountObj].nVerts,                                         
-                                ref mTMDModel.TMDObjectList[iCountObj].TMDVertexList);
-
-
-                // Read Normals
-                mTMDModel.TMDObjectList[iCountObj].TMDNormalList =
-                        new TMD_NORMAL[mTMDModel.TMDObjectList[iCountObj].nNormals];
-
-                fileBufferPosItems = mTMDModel.TMDObjectList[iCountObj].offsetNormals + TMD_PADDING;
-
-                ReadTMDNormals(fileBuffer, fileBufferPosItems, mTMDModel.TMDObjectList[iCountObj].nNormals,
-                               ref mTMDModel.TMDObjectList[iCountObj].TMDNormalList);
             }
-
+            catch (Exception e)
+            {
+                throw new FileLoadException(e.Message);
+            }
         }
 
 
 
         /////////////////////////////////////////////////////////////////////////////////////////////
         // Load TMD functions
-        public static int ReadTMDHeader(byte[] fileBuffer, ref long pos, ref TMD_HEADER TMDHeader, string fileName)
+        public static void ReadTMDHeader(byte[] fileBuffer, ref long pos, ref TMD_HEADER TMDHeader, string fileName)
         {
             using (var fileMemory = new MemoryStream(fileBuffer))
             {
@@ -433,9 +432,7 @@ namespace KimeraCS
                     // 0xFF - converted 2 float model (with vertex coordinates as floats)
                     if (TMDHeader.version != 0x41 && TMDHeader.version != 0xFF)
                     {
-                        MessageBox.Show("The file header of the TMD file " + fileName + " is not correct.",
-                                        "Error");
-                        return 0;
+                        throw new ArgumentException("The file header of the TMD file " + fileName + " is not correct.");
                     }
 
                     if (TMDHeader.version == 0xFF) bConverted2Float = true;
@@ -447,8 +444,6 @@ namespace KimeraCS
                     pos = memReader.BaseStream.Position;
                 }
             }
-
-            return 1;
         }
 
         public static void ReadTMDObject(byte[] fileBuffer, ref long pos, ref TMD_OBJECT TMDObject)
@@ -635,7 +630,7 @@ namespace KimeraCS
         //  -------------------------------------------------------------------------------------------------
         private static int FindVertexIdxByColorVArray(byte inR, byte inG, byte inB, Color[] vcolorsV,
                                                       short inX, short inY, short inZ,
-                                                      Point3D[] vertsV, int mode)
+                                                      Vector3[] vertsV, int mode)
         {
             int iVertexIdx = -1, iCountColor;
             bool bFound = false;
@@ -650,9 +645,9 @@ namespace KimeraCS
                         if (inR == vcolorsV[iCountColor].R &&
                             inG == vcolorsV[iCountColor].G &&
                             inB == vcolorsV[iCountColor].B &&
-                            vertsV[iCountColor].x == inX &&
-                            vertsV[iCountColor].y == inY &&
-                            vertsV[iCountColor].z == inZ)
+                            vertsV[iCountColor].X == inX &&
+                            vertsV[iCountColor].Y == inY &&
+                            vertsV[iCountColor].Z == inZ)
                         {
                             bFound = true;
                             iVertexIdx = iCountColor;
@@ -672,7 +667,7 @@ namespace KimeraCS
 
         private static int FindVertexIdxByColorVArrayf(byte inR, byte inG, byte inB, Color[] vcolorsV,
                                                        float inX, float inY, float inZ,
-                                                       Point3D[] vertsV, int mode)
+                                                       Vector3[] vertsV, int mode)
         {
             int iVertexIdx = -1, iCountColor;
             bool bFound = false;
@@ -687,9 +682,9 @@ namespace KimeraCS
                         if (inR == vcolorsV[iCountColor].R &&
                             inG == vcolorsV[iCountColor].G &&
                             inB == vcolorsV[iCountColor].B &&
-                            vertsV[iCountColor].x == inX &&
-                            vertsV[iCountColor].y == inY &&
-                            vertsV[iCountColor].z == inZ)
+                            vertsV[iCountColor].X == inX &&
+                            vertsV[iCountColor].Y == inY &&
+                            vertsV[iCountColor].Z == inZ)
                         {
                             bFound = true;
                             iVertexIdx = iCountColor;
@@ -724,33 +719,33 @@ namespace KimeraCS
         private static void PopulatePModel(TMD_VERTEX[] TMDVertices,
                                            TMD_PRIMITIVE_HEADER[] TMDPrimitiveHeaders,
                                            TMD_PRIMITIVE_PACKET[] TMDPrimitivePackets,
-                                           out Point3D[] vertsV, out PPolygon[] facesV,
+                                           out Vector3[] vertsV, out PPolygon[] facesV,
                                            out Color[] vcolorsV, out Color[] pcolorsV, 
-                                           out Point2D[] TexCoords)
+                                           out Vector2[] TexCoords)
         {
             int iPolyIdx, iVertIdx, iVColorIdx, iFoundColorVArray;
             ushort usVertex;
 
             // Let's populate vertices
-            vertsV = new Point3D[TMDVertices.Length];
+            vertsV = new Vector3[TMDVertices.Length];
             vcolorsV = new Color[TMDVertices.Length];
 
             if (bConverted2Float)
             {
                 for (iVertIdx = 0; iVertIdx < TMDVertices.Length; iVertIdx++)
                 {
-                    vertsV[iVertIdx].x = TMDVertices[iVertIdx].fvx;
-                    vertsV[iVertIdx].y = TMDVertices[iVertIdx].fvy;
-                    vertsV[iVertIdx].z = TMDVertices[iVertIdx].fvz;
+                    vertsV[iVertIdx].X = TMDVertices[iVertIdx].fvx;
+                    vertsV[iVertIdx].Y = TMDVertices[iVertIdx].fvy;
+                    vertsV[iVertIdx].Z = TMDVertices[iVertIdx].fvz;
                 }
             }
             else
             {
                 for (iVertIdx = 0; iVertIdx < TMDVertices.Length; iVertIdx++)
                 {
-                    vertsV[iVertIdx].x = TMDVertices[iVertIdx].vx;
-                    vertsV[iVertIdx].y = TMDVertices[iVertIdx].vy;
-                    vertsV[iVertIdx].z = TMDVertices[iVertIdx].vz;
+                    vertsV[iVertIdx].X = TMDVertices[iVertIdx].vx;
+                    vertsV[iVertIdx].Y = TMDVertices[iVertIdx].vy;
+                    vertsV[iVertIdx].Z = TMDVertices[iVertIdx].vz;
                 }
             }
 
@@ -767,7 +762,7 @@ namespace KimeraCS
             // Let's prepare for TextureCoordinates if it has any
             if (TMDHasTextureUVs(TMDPrimitiveHeaders[0]))
             {
-                TexCoords = new Point2D[TMDVertices.Length];
+                TexCoords = new Vector2[TMDVertices.Length];
             }
             else TexCoords = null;
 
@@ -813,19 +808,19 @@ namespace KimeraCS
                                            TMDPrimitivePackets[iPolyIdx].tmd3txnsfp.G,
                                            TMDPrimitivePackets[iPolyIdx].tmd3txnsfp.B);
 
-                        TexCoords[TMDPrimitivePackets[iPolyIdx].tmd3txnsfp.Vertex0].x =
+                        TexCoords[TMDPrimitivePackets[iPolyIdx].tmd3txnsfp.Vertex0].X =
                             TMDPrimitivePackets[iPolyIdx].tmd3txnsfp.U0 / 64f;
-                        TexCoords[TMDPrimitivePackets[iPolyIdx].tmd3txnsfp.Vertex0].y =
+                        TexCoords[TMDPrimitivePackets[iPolyIdx].tmd3txnsfp.Vertex0].Y =
                             TMDPrimitivePackets[iPolyIdx].tmd3txnsfp.V0 / 64f;
 
-                        TexCoords[TMDPrimitivePackets[iPolyIdx].tmd3txnsfp.Vertex1].x =
+                        TexCoords[TMDPrimitivePackets[iPolyIdx].tmd3txnsfp.Vertex1].X =
                             TMDPrimitivePackets[iPolyIdx].tmd3txnsfp.U1 / 64f;
-                        TexCoords[TMDPrimitivePackets[iPolyIdx].tmd3txnsfp.Vertex1].y =
+                        TexCoords[TMDPrimitivePackets[iPolyIdx].tmd3txnsfp.Vertex1].Y =
                             TMDPrimitivePackets[iPolyIdx].tmd3txnsfp.V1 / 64f;
 
-                        TexCoords[TMDPrimitivePackets[iPolyIdx].tmd3txnsfp.Vertex2].x =
+                        TexCoords[TMDPrimitivePackets[iPolyIdx].tmd3txnsfp.Vertex2].X =
                             TMDPrimitivePackets[iPolyIdx].tmd3txnsfp.U2 / 64f;
-                        TexCoords[TMDPrimitivePackets[iPolyIdx].tmd3txnsfp.Vertex2].y =
+                        TexCoords[TMDPrimitivePackets[iPolyIdx].tmd3txnsfp.Vertex2].Y =
                             TMDPrimitivePackets[iPolyIdx].tmd3txnsfp.V2 / 64f;
 
                         break;
@@ -894,20 +889,20 @@ namespace KimeraCS
 
                                     if (bConverted2Float)
                                     {
-                                        vertsV[vertsV.Length - 1].x =
+                                        vertsV[vertsV.Length - 1].X =
                                             TMDVertices[TMDPrimitivePackets[iPolyIdx].tmd3nsgp.Vertex0].fvx;
-                                        vertsV[vertsV.Length - 1].y =
+                                        vertsV[vertsV.Length - 1].Y =
                                             TMDVertices[TMDPrimitivePackets[iPolyIdx].tmd3nsgp.Vertex0].fvy;
-                                        vertsV[vertsV.Length - 1].z =
+                                        vertsV[vertsV.Length - 1].Z =
                                             TMDVertices[TMDPrimitivePackets[iPolyIdx].tmd3nsgp.Vertex0].fvz;
                                     }
                                     else
                                     {
-                                        vertsV[vertsV.Length - 1].x =
+                                        vertsV[vertsV.Length - 1].X =
                                             TMDVertices[TMDPrimitivePackets[iPolyIdx].tmd3nsgp.Vertex0].vx;
-                                        vertsV[vertsV.Length - 1].y =
+                                        vertsV[vertsV.Length - 1].Y =
                                             TMDVertices[TMDPrimitivePackets[iPolyIdx].tmd3nsgp.Vertex0].vy;
-                                        vertsV[vertsV.Length - 1].z =
+                                        vertsV[vertsV.Length - 1].Z =
                                             TMDVertices[TMDPrimitivePackets[iPolyIdx].tmd3nsgp.Vertex0].vz;
                                     }
 
@@ -989,20 +984,20 @@ namespace KimeraCS
                                     Array.Resize(ref vertsV, vertsV.Length + 1);
                                     if (bConverted2Float)
                                     {
-                                        vertsV[vertsV.Length - 1].x =
+                                        vertsV[vertsV.Length - 1].X =
                                             TMDVertices[TMDPrimitivePackets[iPolyIdx].tmd3nsgp.Vertex1].fvx;
-                                        vertsV[vertsV.Length - 1].y =
+                                        vertsV[vertsV.Length - 1].Y =
                                             TMDVertices[TMDPrimitivePackets[iPolyIdx].tmd3nsgp.Vertex1].fvy;
-                                        vertsV[vertsV.Length - 1].z =
+                                        vertsV[vertsV.Length - 1].Z =
                                             TMDVertices[TMDPrimitivePackets[iPolyIdx].tmd3nsgp.Vertex1].fvz;
                                     }
                                     else
                                     {
-                                        vertsV[vertsV.Length - 1].x =
+                                        vertsV[vertsV.Length - 1].X =
                                             TMDVertices[TMDPrimitivePackets[iPolyIdx].tmd3nsgp.Vertex1].vx;
-                                        vertsV[vertsV.Length - 1].y =
+                                        vertsV[vertsV.Length - 1].Y =
                                             TMDVertices[TMDPrimitivePackets[iPolyIdx].tmd3nsgp.Vertex1].vy;
-                                        vertsV[vertsV.Length - 1].z =
+                                        vertsV[vertsV.Length - 1].Z =
                                             TMDVertices[TMDPrimitivePackets[iPolyIdx].tmd3nsgp.Vertex1].vz;
                                     }
 
@@ -1084,20 +1079,20 @@ namespace KimeraCS
                                     Array.Resize(ref vertsV, vertsV.Length + 1);
                                     if (bConverted2Float)
                                     {
-                                        vertsV[vertsV.Length - 1].x =
+                                        vertsV[vertsV.Length - 1].X =
                                             TMDVertices[TMDPrimitivePackets[iPolyIdx].tmd3nsgp.Vertex2].fvx;
-                                        vertsV[vertsV.Length - 1].y =
+                                        vertsV[vertsV.Length - 1].Y =
                                             TMDVertices[TMDPrimitivePackets[iPolyIdx].tmd3nsgp.Vertex2].fvy;
-                                        vertsV[vertsV.Length - 1].z =
+                                        vertsV[vertsV.Length - 1].Z =
                                             TMDVertices[TMDPrimitivePackets[iPolyIdx].tmd3nsgp.Vertex2].fvz;
                                     }
                                     else
                                     {
-                                        vertsV[vertsV.Length - 1].x =
+                                        vertsV[vertsV.Length - 1].X =
                                             TMDVertices[TMDPrimitivePackets[iPolyIdx].tmd3nsgp.Vertex2].vx;
-                                        vertsV[vertsV.Length - 1].y =
+                                        vertsV[vertsV.Length - 1].Y =
                                             TMDVertices[TMDPrimitivePackets[iPolyIdx].tmd3nsgp.Vertex2].vy;
-                                        vertsV[vertsV.Length - 1].z =
+                                        vertsV[vertsV.Length - 1].Z =
                                             TMDVertices[TMDPrimitivePackets[iPolyIdx].tmd3nsgp.Vertex2].vz;
                                     }
 
@@ -1151,8 +1146,8 @@ namespace KimeraCS
             PopulatePModel(inTMDModel.TMDObjectList[iModelIdx].TMDVertexList,
                            inTMDModel.TMDObjectList[iModelIdx].TMDPrimitiveList,
                            inTMDModel.TMDObjectList[iModelIdx].TMDPrimitiveListPacket,
-                           out Point3D[] vertsV, out PPolygon[] facesV, out Color[] vcolorsV, 
-                           out Color[] pcolorsV, out Point2D[]  texcoordsV);
+                           out Vector3[] vertsV, out PPolygon[] facesV, out Color[] vcolorsV, 
+                           out Color[] pcolorsV, out Vector2[]  texcoordsV);
 
             //texcoordsV = null;
             //texcoordsV = new Point2D[vertsV.Length];
@@ -1170,17 +1165,17 @@ namespace KimeraCS
             outPModel.rotateAlpha = 0;
             outPModel.rotateBeta = 0;
             outPModel.rotateGamma = 0;
-            outPModel.rotationQuaternion.x = 0;
-            outPModel.rotationQuaternion.y = 0;
-            outPModel.rotationQuaternion.z = 0;
-            outPModel.rotationQuaternion.w = 1;
+            outPModel.rotationQuaternion.X = 0;
+            outPModel.rotationQuaternion.Y = 0;
+            outPModel.rotationQuaternion.Z = 0;
+            outPModel.rotationQuaternion.W = 1;
 
             ComputeNormals(ref outPModel);
             ComputeBoundingBox(ref outPModel);
             ComputeEdges(ref outPModel);
         }
 
-        public static int IsVertexDuplicated(Point3D tmpP3D, TMD_VERTEX[] inVertex)
+        public static int IsVertexDuplicated(Vector3 tmpP3D, TMD_VERTEX[] inVertex)
         {
             bool bIsVertexDuplicated = false;
             int iCounter = 0;
@@ -1189,9 +1184,9 @@ namespace KimeraCS
             {
                 while (iCounter < inVertex.Length && !bIsVertexDuplicated)
                 {
-                    if (inVertex[iCounter].fvx == tmpP3D.x &&
-                        inVertex[iCounter].fvy == tmpP3D.y &&
-                        inVertex[iCounter].fvz == tmpP3D.z)
+                    if (inVertex[iCounter].fvx == tmpP3D.X &&
+                        inVertex[iCounter].fvy == tmpP3D.Y &&
+                        inVertex[iCounter].fvz == tmpP3D.Z)
                         bIsVertexDuplicated = true;
                     else iCounter++;
                 }
@@ -1200,9 +1195,9 @@ namespace KimeraCS
             {
                 while (iCounter < inVertex.Length && !bIsVertexDuplicated)
                 {
-                    if (inVertex[iCounter].vx == (short)Math.Round(tmpP3D.x) &&
-                        inVertex[iCounter].vy == (short)Math.Round(tmpP3D.y) &&
-                        inVertex[iCounter].vz == (short)Math.Round(tmpP3D.z))
+                    if (inVertex[iCounter].vx == (short)Math.Round(tmpP3D.X) &&
+                        inVertex[iCounter].vy == (short)Math.Round(tmpP3D.Y) &&
+                        inVertex[iCounter].vz == (short)Math.Round(tmpP3D.Z))
                         bIsVertexDuplicated = true;
                     else iCounter++;
                 }
@@ -1212,7 +1207,7 @@ namespace KimeraCS
             return iCounter;
         }
 
-        public static ushort GetVertexIdx(TMD_VERTEX[] inVertex, Point3D inP3D)
+        public static ushort GetVertexIdx(TMD_VERTEX[] inVertex, Vector3 inP3D)
         {
             ushort iGetVertexIndexResult = 0;
             bool bFound = false;
@@ -1221,9 +1216,9 @@ namespace KimeraCS
             {
                 while (iGetVertexIndexResult < inVertex.Length && !bFound)
                 {
-                    if (inVertex[iGetVertexIndexResult].fvx == inP3D.x &&
-                        inVertex[iGetVertexIndexResult].fvy == inP3D.y &&
-                        inVertex[iGetVertexIndexResult].fvz == inP3D.z)
+                    if (inVertex[iGetVertexIndexResult].fvx == inP3D.X &&
+                        inVertex[iGetVertexIndexResult].fvy == inP3D.Y &&
+                        inVertex[iGetVertexIndexResult].fvz == inP3D.Z)
                         bFound = true;
                     else iGetVertexIndexResult++;
                 }
@@ -1232,9 +1227,9 @@ namespace KimeraCS
             {
                 while (iGetVertexIndexResult < inVertex.Length && !bFound)
                 {
-                    if (inVertex[iGetVertexIndexResult].vx == (short)Math.Round(inP3D.x) &&
-                        inVertex[iGetVertexIndexResult].vy == (short)Math.Round(inP3D.y) &&
-                        inVertex[iGetVertexIndexResult].vz == (short)Math.Round(inP3D.z))
+                    if (inVertex[iGetVertexIndexResult].vx == (short)Math.Round(inP3D.X) &&
+                        inVertex[iGetVertexIndexResult].vy == (short)Math.Round(inP3D.Y) &&
+                        inVertex[iGetVertexIndexResult].vz == (short)Math.Round(inP3D.Z))
                         bFound = true;
                     else iGetVertexIndexResult++;
                 }
@@ -1243,7 +1238,7 @@ namespace KimeraCS
 
             // This should not happen
             if (iGetVertexIndexResult >= inVertex.Length)
-                MessageBox.Show("This should not happen. The Vertex searched is not found!", "Info");
+                throw new ArgumentOutOfRangeException("This should not happen. The Vertex searched is not found!");
 
             return iGetVertexIndexResult;
         }
@@ -1260,7 +1255,7 @@ namespace KimeraCS
             // one unique Group if needed.
             if (inPModel.Header.numGroups > 1)
             {
-                MergeGroupsIntoOne(inPModel, out PModel tmpPModel, true);
+                MergeGroupsIntoOne(inPModel, out PModel tmpPModel, true, true);
 
                 inPModel = tmpPModel;
             }
@@ -1282,7 +1277,7 @@ namespace KimeraCS
             iCounter = 0;
 
             newTMDObj.TMDVertexList = new TMD_VERTEX[0];
-            foreach (Point3D itmP3D in inPModel.Verts)
+            foreach (Vector3 itmP3D in inPModel.Verts)
             {
                 iVertexIndexDuplicated = IsVertexDuplicated(itmP3D, newTMDObj.TMDVertexList);
 
@@ -1290,14 +1285,14 @@ namespace KimeraCS
                 {
                     Array.Resize(ref newTMDObj.TMDVertexList, newTMDObj.TMDVertexList.Length + 1);
 
-                    newTMDObj.TMDVertexList[newTMDObj.TMDVertexList.Length - 1].vx = (short)Math.Round(itmP3D.x);
-                    newTMDObj.TMDVertexList[newTMDObj.TMDVertexList.Length - 1].vy = (short)Math.Round(itmP3D.y);
-                    newTMDObj.TMDVertexList[newTMDObj.TMDVertexList.Length - 1].vz = (short)Math.Round(itmP3D.z);                   
+                    newTMDObj.TMDVertexList[newTMDObj.TMDVertexList.Length - 1].vx = (short)Math.Round(itmP3D.X);
+                    newTMDObj.TMDVertexList[newTMDObj.TMDVertexList.Length - 1].vy = (short)Math.Round(itmP3D.Y);
+                    newTMDObj.TMDVertexList[newTMDObj.TMDVertexList.Length - 1].vz = (short)Math.Round(itmP3D.Z);                   
                     newTMDObj.TMDVertexList[newTMDObj.TMDVertexList.Length - 1].pad = 0;
 
-                    newTMDObj.TMDVertexList[newTMDObj.TMDVertexList.Length - 1].fvx = itmP3D.x;
-                    newTMDObj.TMDVertexList[newTMDObj.TMDVertexList.Length - 1].fvy = itmP3D.y;
-                    newTMDObj.TMDVertexList[newTMDObj.TMDVertexList.Length - 1].fvz = itmP3D.z;
+                    newTMDObj.TMDVertexList[newTMDObj.TMDVertexList.Length - 1].fvx = itmP3D.X;
+                    newTMDObj.TMDVertexList[newTMDObj.TMDVertexList.Length - 1].fvy = itmP3D.Y;
+                    newTMDObj.TMDVertexList[newTMDObj.TMDVertexList.Length - 1].fvz = itmP3D.Z;
                     newTMDObj.TMDVertexList[newTMDObj.TMDVertexList.Length - 1].fpad = 0;
                 }
                 //else
@@ -1431,9 +1426,6 @@ namespace KimeraCS
                 // Accumulate the Primitive Header + Packet sizes for next Primitive
                 iSizeAccum += mTMDModel.TMDObjectList[iCounter].nNormals * 8;
             }
-
-            // Check vertex winding of the object polys
-            MessageBox.Show("The P Model has been converted to TMD Object.", "Info");
         }
 
         public static void RecalculateOffsets()
@@ -1665,7 +1657,7 @@ namespace KimeraCS
         // LOGGING PROCEDURES
 
 
-        public static void WriteTMDLOG()
+        public static void WriteTMDLOG(string modelName, string modelFolderPath)
         {
             int iCountObj = 0, iCountPrim;
             StringBuilder strTMDLOG = new StringBuilder();
@@ -1674,8 +1666,8 @@ namespace KimeraCS
             {
                 // Write TMD header
                 strTMDLOG.AppendLine("Version: 0x" + String.Format("{0:X}", mTMDModel.TMDHeader.version) + "    " +
-                                     "Flag: " + mTMDModel.TMDHeader.flags.ToString() + "    " +
-                                     "Num. Objects: " + mTMDModel.TMDHeader.nObjects.ToString("000"));
+                    "Flag: " + mTMDModel.TMDHeader.flags.ToString() + "    " +
+                    "Num. Objects: " + mTMDModel.TMDHeader.nObjects.ToString("000"));
                 strTMDLOG.AppendLine("");
 
                 // For each TMD object we will write each primitive data
@@ -1846,15 +1838,14 @@ namespace KimeraCS
                     iCountObj++;
                 }
 
-                File.WriteAllText(strGlobalPathTMDModelFolder + "\\" +
-                                  Path.GetFileNameWithoutExtension(strGlobalTMDModelName).ToUpper() + ".log",
-                                  strTMDLOG.ToString());
+                File.WriteAllText(modelFolderPath + "\\" +
+                    Path.GetFileNameWithoutExtension(modelName).ToUpper() + ".log",
+                    strTMDLOG.ToString());
 
-                MessageBox.Show("Log for TMD file " + strGlobalTMDModelName + " saved correctly.", "Info", MessageBoxButtons.OK);
             }
             catch
             {
-                MessageBox.Show("Error saving the log for TMD file " + strGlobalTMDModelName + ".", "Error", MessageBoxButtons.OK);
+                throw new Exception("Error saving the log for TMD file " + modelName + ".");
             }
         }
 

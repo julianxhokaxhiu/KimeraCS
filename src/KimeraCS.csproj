@@ -5,6 +5,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Version>0.0.0</Version>
     <Copyright>LaZar00 2022-2023, Julian Xhokaxhiu 2024</Copyright>
+    <AllowUnsafeBlocks>False</AllowUnsafeBlocks>
   </PropertyGroup>
   <PropertyGroup>
     <StartupObject>
@@ -28,9 +29,12 @@
     <Content Include="Resources\checkbox_unchecked.png" />
     <Content Include="Resources\hand.cur" />
     <Content Include="Resources\handplus.cur" />
+    <Content Include="Shaders\*.vert" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Shaders\*.frag" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
-    <Folder Include="Core\" />
+    <PackageReference Include="OpenTK" Version="5.0.0-pre.15" />
+    <PackageReference Include="OpenTK.GLControl" Version="4.0.2" />
   </ItemGroup>
   <Target Name="KimeraCSAfterBuild" AfterTargets="AfterBuild">
     <Copy SourceFiles="../misc/ifalna.fil" DestinationFolder="$(OutputPath)" ContinueOnError="false" />

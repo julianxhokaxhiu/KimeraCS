@@ -1,13 +1,9 @@
 ﻿using System;
 using System.IO;
 using System.Drawing;
-using System.Runtime.InteropServices;
 using System.Windows.Forms;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
+using OpenTK.Mathematics;
+using KimeraCS.Core;
 
 namespace KimeraCS
 {
@@ -18,7 +14,7 @@ namespace KimeraCS
     using static FF7PModel;
     using static FF7TMDModel;
 
-    using static Utils;
+    using static Utils_WinForms;
     using static FileTools;
 
     public partial class FrmTMDObjList : Form
@@ -76,8 +72,8 @@ namespace KimeraCS
 
         private void LbTMDObjectList_DoubleClick(object sender, EventArgs e)
         {
-            Point3D p_min = new Point3D();
-            Point3D p_max = new Point3D();
+            Vector3 p_min = new Vector3();
+            Vector3 p_max = new Vector3();
 
             if (lbTMDObjectList.SelectedIndex > -1)
             {
@@ -139,7 +135,15 @@ namespace KimeraCS
 
         private void BtnSaveInfo_Click(object sender, EventArgs e)
         {
-            WriteTMDLOG();
+            try
+            {
+                WriteTMDLOG(strGlobalTMDModelName, strGlobalPathTMDModelFolder);
+                MessageBox.Show("Log for TMD file " + strGlobalTMDModelName + " saved correctly.", "Info");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Error");
+            }
         }
 
         private void BtnSaveTMD_Click(object sender, EventArgs e)
@@ -204,6 +208,9 @@ namespace KimeraCS
             if (lbTMDObjectList.SelectedIndex > -1)
             {
                 ConvertPModel2TMD(fPModel, lbTMDObjectList.SelectedIndex);
+
+                // Check vertex winding of the object polys
+                MessageBox.Show("The P Model has been converted to TMD Object.", "Info");
 
                 LbTMDObjectList_DoubleClick(lbTMDObjectList, EventArgs.Empty);
             }

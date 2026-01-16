@@ -1,17 +1,15 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
 
-namespace KimeraCS
+using OpenTK.Graphics.OpenGL.Compatibility;
+using OpenTK.Mathematics;
+using KimeraCS.Rendering;
+
+namespace KimeraCS.Core
 {
-
-    using Defines;
-
-    using static FF7Skeleton;
     using static FF7FieldAnimation;
     using static FF7FieldRSDResource;
 
@@ -20,11 +18,9 @@ namespace KimeraCS
 
     using static ModelDrawing;
 
-    using static OpenGL32;
     using static Utils;
-    using static FileTools;
 
-    public class FF7FieldSkeleton
+    public static class FF7FieldSkeleton
     {
 
         //
@@ -39,7 +35,8 @@ namespace KimeraCS
             public List<FieldBone> bones;
             public List<TEX> textures_pool;
 
-            public FieldSkeleton(string strfileName, bool loadGeometryQ)
+            public FieldSkeleton(string strfileName, bool loadGeometryQ, bool ignoreMissingPFiles,
+                                 bool repairPolys, bool removeTextureCoords)
             {
                 string strFileDirectoryName = Path.GetDirectoryName(strfileName);
 
@@ -103,11 +100,42 @@ namespace KimeraCS
                                                     rowFour,
                                                     ref textures_pool,
                                                     loadGeometryQ,
-                                                    strFileDirectoryName));
+                                                    strFileDirectoryName,
+                                                    ignoreMissingPFiles,
+                                                    repairPolys,
+                                                    removeTextureCoords));
                         }
                     }
 
                     i++;
+                }
+            }
+
+            //checks if the internal polys need to be repaired
+            public PModel? CheckPolys()
+            {
+                foreach (var bone in bones)
+                {
+                    foreach (var rsd in bone.fRSDResources)
+                    {
+                        var curr = rsd.Model;
+                        int result = FF7PModel.CheckPolys(ref curr);
+                        if (result >= 0) return curr;
+                    }
+                }
+                return null;
+            }
+
+            //attempts to repair internal polys
+            public void RepairPolys()
+            {
+                foreach (var bone in bones)
+                {
+                    foreach (var rsd in bone.fRSDResources)
+                    {
+                        var curr = rsd.Model;
+                        FF7PModel.RepairPolys(ref curr);
+                    }
                 }
             }
         }
@@ -128,12 +156,13 @@ namespace KimeraCS
             public float resizeZ;
 
             public FieldBone(string inJointI, string inJointF, string inLen, string inRSDLine,
-                             ref List<TEX> texturesPool, bool loadgeometryQ, string strFolderName)
+                             ref List<TEX> texturesPool, bool loadgeometryQ, string strFolderName,
+                             bool ignoreMissingPFiles, bool repairPolys, bool removeTextureCoords)
             {
                 string[] rsdRes = inRSDLine.Split();
                 int i;
 
-                len = Double.Parse(inLen, CultureInfo.InvariantCulture);
+                len = double.Parse(inLen, CultureInfo.InvariantCulture);
 
                 joint_i = "";
                 joint_f = "";
@@ -149,7 +178,7 @@ namespace KimeraCS
                 if (loadgeometryQ)
                 {
                     if (inRSDLine.Length > 2)
-                        nResources = Int32.Parse(rsdRes[0].Substring(0, inRSDLine.IndexOf(" ")));
+                        nResources = int.Parse(rsdRes[0].Substring(0, inRSDLine.IndexOf(" ")));
 
                     joint_i = inJointI;
                     joint_f = inJointF;
@@ -165,7 +194,8 @@ namespace KimeraCS
 
                         for (i = 0; i < nResources && rsdRes[i + 1] != null; i++)
                         {
-                            fRSDResources.Add(new FieldRSDResource(rsdRes[i + 1], ref texturesPool, strFolderName));
+                            fRSDResources.Add(new FieldRSDResource(rsdRes[i + 1], ref texturesPool, strFolderName,
+                                                                   ignoreMissingPFiles, repairPolys, removeTextureCoords));
                         }
                     }
                 }
@@ -176,50 +206,50 @@ namespace KimeraCS
         //
         // Field Skeleton functions
         //
-        public static void ComputeFieldBoneBoundingBox(FieldBone bone, ref Point3D p_min, ref Point3D p_max)
+        public static void ComputeFieldBoneBoundingBox(FieldBone bone, ref Vector3 p_min, ref Vector3 p_max)
         {
             short ri;
-            Point3D p_min_part = new Point3D();
-            Point3D p_max_part = new Point3D();
+            Vector3 p_min_part = new Vector3();
+            Vector3 p_max_part = new Vector3();
 
             if (bone.nResources == 0)
             {
-                p_max.x = 0;
-                p_max.y = 0;
-                p_max.z = 0;
+                p_max.X = 0;
+                p_max.Y = 0;
+                p_max.Z = 0;
 
-                p_min.x = 0;
-                p_min.y = 0;
-                p_min.z = 0;
+                p_min.X = 0;
+                p_min.Y = 0;
+                p_min.Z = 0;
             }
             else
             {
-                p_max.x = -(float)INFINITY_SINGLE;
-                p_max.y = -(float)INFINITY_SINGLE;
-                p_max.z = -(float)INFINITY_SINGLE;
+                p_max.X = float.NegativeInfinity;
+                p_max.Y = float.NegativeInfinity;
+                p_max.Z = float.NegativeInfinity;
 
-                p_min.x = (float)INFINITY_SINGLE;
-                p_min.y = (float)INFINITY_SINGLE;
-                p_min.z = (float)INFINITY_SINGLE;
+                p_min.X = float.PositiveInfinity;
+                p_min.Y = float.PositiveInfinity;
+                p_min.Z = float.PositiveInfinity;
 
                 for (ri = 0; ri < bone.nResources; ri++)
                 {
                     ComputePModelBoundingBox(bone.fRSDResources[ri].Model, ref p_min_part, ref p_max_part);
 
-                    if (p_max.x < p_max_part.x) p_max.x = p_max_part.x;
-                    if (p_max.y < p_max_part.y) p_max.y = p_max_part.y;
-                    if (p_max.z < p_max_part.z) p_max.z = p_max_part.z;
+                    if (p_max.X < p_max_part.X) p_max.X = p_max_part.X;
+                    if (p_max.Y < p_max_part.Y) p_max.Y = p_max_part.Y;
+                    if (p_max.Z < p_max_part.Z) p_max.Z = p_max_part.Z;
 
-                    if (p_min.x > p_min_part.x) p_min.x = p_min_part.x;
-                    if (p_min.y > p_min_part.y) p_min.y = p_min_part.y;
-                    if (p_min.z > p_min_part.z) p_min.z = p_min_part.z;
+                    if (p_min.X > p_min_part.X) p_min.X = p_min_part.X;
+                    if (p_min.Y > p_min_part.Y) p_min.Y = p_min_part.Y;
+                    if (p_min.Z > p_min_part.Z) p_min.Z = p_min_part.Z;
 
                 }
             }
         }
 
         public static void ComputeFieldBoundingBox(FieldSkeleton fSkeleton, FieldFrame fFrame,
-                                                   ref Point3D p_min_field, ref Point3D p_max_field)
+                                                   ref Vector3 p_min_field, ref Vector3 p_max_field)
         {
             string[] joint_stack;
             int jsp;
@@ -227,76 +257,74 @@ namespace KimeraCS
             double[] MV_matrix = new double[16];
             int bi;
 
-            Point3D p_max_bone = new Point3D();
-            Point3D p_min_bone = new Point3D();
+            Vector3 p_max_bone = new Vector3();
+            Vector3 p_min_bone = new Vector3();
 
-            Point3D p_max_bone_trans = new Point3D();
-            Point3D p_min_bone_trans = new Point3D();
+            Vector3 p_max_bone_trans = new Vector3();
+            Vector3 p_min_bone_trans = new Vector3();
 
-            //joint_stack = new string[Skeleton.nBones + 1];
             joint_stack = new string[fSkeleton.bones.Count + 1];
+            Matrix4[] matrixStack = new Matrix4[fSkeleton.bones.Count + 2];
+            int matrixStackPtr = 0;
             jsp = 0;
 
             joint_stack[jsp] = fSkeleton.bones[0].joint_f;
 
-            p_max_field.x = -(float)INFINITY_SINGLE;
-            p_max_field.y = -(float)INFINITY_SINGLE;
-            p_max_field.z = -(float)INFINITY_SINGLE;
+            p_max_field.X = float.NegativeInfinity;
+            p_max_field.Y = float.NegativeInfinity;
+            p_max_field.Z = float.NegativeInfinity;
 
-            p_min_field.x = (float)INFINITY_SINGLE;
-            p_min_field.y = (float)INFINITY_SINGLE;
-            p_min_field.z = (float)INFINITY_SINGLE;
+            p_min_field.X = float.PositiveInfinity;
+            p_min_field.Y = float.PositiveInfinity;
+            p_min_field.Z = float.PositiveInfinity;
 
-            glMatrixMode(GLMatrixModeList.GL_MODELVIEW);
-            glPushMatrix();
-            glLoadIdentity();
+            // Build initial transform
+            Matrix4 currentMatrix = Matrix4.Identity;
+            currentMatrix *= Matrix4.CreateTranslation((float)fFrame.rootTranslationX, 0, 0);
+            currentMatrix *= Matrix4.CreateTranslation(0, (float)(-fFrame.rootTranslationY), 0);
+            currentMatrix *= Matrix4.CreateTranslation(0, 0, (float)fFrame.rootTranslationZ);
 
-            glTranslated(fFrame.rootTranslationX, 0, 0);
-            glTranslated(0, -fFrame.rootTranslationY, 0);
-            glTranslated(0, 0, fFrame.rootTranslationZ);
+            //BuildRotationMatrixWithQuaternions(fFrame.rootRotationAlpha, fFrame.rootRotationBeta, fFrame.rootRotationGamma, ref rot_mat);
+            Matrix4 rotMatrix = BuildRotationMatrixWithQuaternions(fFrame.rootRotationAlpha, fFrame.rootRotationBeta, fFrame.rootRotationGamma);
+            currentMatrix *= rotMatrix;
 
-            BuildRotationMatrixWithQuaternions(fFrame.rootRotationAlpha, fFrame.rootRotationBeta, fFrame.rootRotationGamma, ref rot_mat);
-            glMultMatrixd(rot_mat);
+            matrixStack[matrixStackPtr++] = currentMatrix;
 
             for (bi = 0; bi < fSkeleton.bones.Count; bi++)
             {
                 while (!(fSkeleton.bones[bi].joint_f == joint_stack[jsp]) && jsp > 0)
                 {
-                    glPopMatrix();
+                    matrixStackPtr--;
+                    currentMatrix = matrixStack[matrixStackPtr];
                     jsp--;
                 }
-                glPushMatrix();
+                matrixStack[matrixStackPtr++] = currentMatrix;
 
-                BuildRotationMatrixWithQuaternions(fFrame.rotations[bi].alpha, fFrame.rotations[bi].beta,
-                                                         fFrame.rotations[bi].gamma, ref rot_mat);
-                glMultMatrixd(rot_mat);
+                //BuildRotationMatrixWithQuaternions(fFrame.rotations[bi].alpha, fFrame.rotations[bi].beta,
+                //                                         fFrame.rotations[bi].gamma, ref rot_mat);
+                rotMatrix = BuildRotationMatrixWithQuaternions(fFrame.rotations[bi].alpha, fFrame.rotations[bi].beta,
+                                                               fFrame.rotations[bi].gamma);
+                currentMatrix *= rotMatrix;
 
                 ComputeFieldBoneBoundingBox(fSkeleton.bones[bi], ref p_min_bone, ref p_max_bone);
 
-                glGetDoublev((uint)GLCapability.GL_MODELVIEW_MATRIX, MV_matrix);
+                MV_matrix = Matrix4ToDoubleArray(currentMatrix);
 
                 ComputeTransformedBoxBoundingBox(MV_matrix, ref p_min_bone, ref p_max_bone, ref p_min_bone_trans, ref p_max_bone_trans);
 
-                if (p_max_field.x < p_max_bone_trans.x) p_max_field.x = p_max_bone_trans.x;
-                if (p_max_field.y < p_max_bone_trans.y) p_max_field.y = p_max_bone_trans.y;
-                if (p_max_field.z < p_max_bone_trans.z) p_max_field.z = p_max_bone_trans.z;
+                if (p_max_field.X < p_max_bone_trans.X) p_max_field.X = p_max_bone_trans.X;
+                if (p_max_field.Y < p_max_bone_trans.Y) p_max_field.Y = p_max_bone_trans.Y;
+                if (p_max_field.Z < p_max_bone_trans.Z) p_max_field.Z = p_max_bone_trans.Z;
 
-                if (p_min_field.x > p_min_bone_trans.x) p_min_field.x = p_min_bone_trans.x;
-                if (p_min_field.y > p_min_bone_trans.y) p_min_field.y = p_min_bone_trans.y;
-                if (p_min_field.z > p_min_bone_trans.z) p_min_field.z = p_min_bone_trans.z;
+                if (p_min_field.X > p_min_bone_trans.X) p_min_field.X = p_min_bone_trans.X;
+                if (p_min_field.Y > p_min_bone_trans.Y) p_min_field.Y = p_min_bone_trans.Y;
+                if (p_min_field.Z > p_min_bone_trans.Z) p_min_field.Z = p_min_bone_trans.Z;
 
-                glTranslated(0, 0, -fSkeleton.bones[bi].len);
+                currentMatrix *= Matrix4.CreateTranslation(0, 0, (float)(-fSkeleton.bones[bi].len));
 
                 jsp++;
                 joint_stack[jsp] = fSkeleton.bones[bi].joint_i;
             }
-
-            while (jsp > 0)
-            {
-                glPopMatrix();
-                jsp--;
-            }
-            glPopMatrix();
         }
 
         public static float ComputeFieldBoneDiameter(FieldBone bone)
@@ -304,34 +332,34 @@ namespace KimeraCS
             int iResourceIdx;
             float computeDiameter = 0;
 
-            Point3D p_max = new Point3D();
-            Point3D p_min = new Point3D();
+            Vector3 p_max = new Vector3();
+            Vector3 p_min = new Vector3();
 
             if (bone.nResources > 0)
             {
-                p_max.x = -(float)INFINITY_SINGLE;
-                p_max.y = -(float)INFINITY_SINGLE;
-                p_max.z = -(float)INFINITY_SINGLE;
+                p_max.X = float.NegativeInfinity;
+                p_max.Y = float.NegativeInfinity;
+                p_max.Z = float.NegativeInfinity;
 
-                p_min.x = (float)INFINITY_SINGLE;
-                p_min.y = (float)INFINITY_SINGLE;
-                p_min.z = (float)INFINITY_SINGLE;
+                p_min.X = float.PositiveInfinity;
+                p_min.Y = float.PositiveInfinity;
+                p_min.Z = float.PositiveInfinity;
 
                 for (iResourceIdx = 0; iResourceIdx < bone.nResources; iResourceIdx++)
                 {
-                    if (p_max.x < bone.fRSDResources[iResourceIdx].Model.BoundingBox.max_x)
-                        p_max.x = bone.fRSDResources[iResourceIdx].Model.BoundingBox.max_x;
-                    if (p_max.y < bone.fRSDResources[iResourceIdx].Model.BoundingBox.max_y)
-                        p_max.y = bone.fRSDResources[iResourceIdx].Model.BoundingBox.max_y;
-                    if (p_max.z < bone.fRSDResources[iResourceIdx].Model.BoundingBox.max_z)
-                        p_max.z = bone.fRSDResources[iResourceIdx].Model.BoundingBox.max_z;
+                    if (p_max.X < bone.fRSDResources[iResourceIdx].Model.BoundingBox.max_x)
+                        p_max.X = bone.fRSDResources[iResourceIdx].Model.BoundingBox.max_x;
+                    if (p_max.Y < bone.fRSDResources[iResourceIdx].Model.BoundingBox.max_y)
+                        p_max.Y = bone.fRSDResources[iResourceIdx].Model.BoundingBox.max_y;
+                    if (p_max.Z < bone.fRSDResources[iResourceIdx].Model.BoundingBox.max_z)
+                        p_max.Z = bone.fRSDResources[iResourceIdx].Model.BoundingBox.max_z;
 
-                    if (p_min.x > bone.fRSDResources[iResourceIdx].Model.BoundingBox.min_x)
-                        p_min.x = bone.fRSDResources[iResourceIdx].Model.BoundingBox.min_x;
-                    if (p_min.y > bone.fRSDResources[iResourceIdx].Model.BoundingBox.min_y)
-                        p_min.y = bone.fRSDResources[iResourceIdx].Model.BoundingBox.min_y;
-                    if (p_min.z > bone.fRSDResources[iResourceIdx].Model.BoundingBox.min_z)
-                        p_min.z = bone.fRSDResources[iResourceIdx].Model.BoundingBox.min_z;
+                    if (p_min.X > bone.fRSDResources[iResourceIdx].Model.BoundingBox.min_x)
+                        p_min.X = bone.fRSDResources[iResourceIdx].Model.BoundingBox.min_x;
+                    if (p_min.Y > bone.fRSDResources[iResourceIdx].Model.BoundingBox.min_y)
+                        p_min.Y = bone.fRSDResources[iResourceIdx].Model.BoundingBox.min_y;
+                    if (p_min.Z > bone.fRSDResources[iResourceIdx].Model.BoundingBox.min_z)
+                        p_min.Z = bone.fRSDResources[iResourceIdx].Model.BoundingBox.min_z;
                 }
 
                 computeDiameter = CalculateDistance(p_max, p_min);
@@ -362,15 +390,15 @@ namespace KimeraCS
             int i, jsp;
             double[] rot_mat = new double[16];
 
-            glMatrixMode(GLMatrixModeList.GL_MODELVIEW);
-            glPushMatrix();
+            GL.MatrixMode(MatrixMode.Modelview);
+            GL.PushMatrix();
 
-            glTranslated(fFrame.rootTranslationX, 0, 0);
-            glTranslated(0, -fFrame.rootTranslationY, 0);
-            glTranslated(0, 0, fFrame.rootTranslationZ);
+            GL.Translated(fFrame.rootTranslationX, 0, 0);
+            GL.Translated(0, -fFrame.rootTranslationY, 0);
+            GL.Translated(0, 0, fFrame.rootTranslationZ);
 
             BuildRotationMatrixWithQuaternions(fFrame.rootRotationAlpha, fFrame.rootRotationBeta, fFrame.rootRotationGamma, ref rot_mat);
-            glMultMatrixd(rot_mat);
+            GL.MultMatrixd(rot_mat);
 
             if (b_index > -1)
             {
@@ -380,227 +408,371 @@ namespace KimeraCS
                 if (p_index > -1)
                     DrawFieldBonePieceBoundingBox(fSkeleton.bones[b_index], p_index);
 
-                for (i = 0; i <= jsp; i++) glPopMatrix();
+                for (i = 0; i <= jsp; i++) GL.PopMatrix();
             }
 
-            glPopMatrix();
+            GL.PopMatrix();
+        }
+
+        /// <summary>
+        /// M�ller�Trumbore ray-triangle intersection algorithm.
+        /// </summary>
+        private static bool RayTriangleIntersect(Vector3 rayOrigin, Vector3 rayDir,
+                                                  Vector3 v0, Vector3 v1, Vector3 v2,
+                                                  out float distance)
+        {
+            distance = 0;
+            const float EPSILON = 0.0000001f;
+
+            Vector3 edge1 = v1 - v0;
+            Vector3 edge2 = v2 - v0;
+            Vector3 h = Vector3.Cross(rayDir, edge2);
+            float a = Vector3.Dot(edge1, h);
+
+            if (a > -EPSILON && a < EPSILON)
+                return false; // Ray is parallel to triangle
+
+            float f = 1.0f / a;
+            Vector3 s = rayOrigin - v0;
+            float u = f * Vector3.Dot(s, h);
+
+            if (u < 0.0f || u > 1.0f)
+                return false;
+
+            Vector3 q = Vector3.Cross(s, edge1);
+            float v = f * Vector3.Dot(rayDir, q);
+
+            if (v < 0.0f || u + v > 1.0f)
+                return false;
+
+            // Compute distance to intersection point
+            distance = f * Vector3.Dot(edge2, q);
+            return distance > EPSILON;
+        }
+
+        /// <summary>
+        /// Tests ray intersection with a bone's geometry.
+        /// </summary>
+        private static bool RayIntersectsBone(Vector3 rayOrigin, Vector3 rayDir,
+                                               FieldBone bone, Matrix4 boneTransform,
+                                               out float minDist)
+        {
+            minDist = float.MaxValue;
+            bool hit = false;
+
+            for (int ri = 0; ri < bone.nResources; ri++)
+            {
+                var model = bone.fRSDResources[ri].Model;
+                if (model.Polys == null) continue;
+
+                // Build model transform (pre-multiply order to match OpenGL)
+                // OpenGL does: Push bone matrix, Translate, Rotate, Scale, Draw
+                // For row-vectors: v * Scale * Rotate * Translate * Bone
+                var openTkQuat = new OpenTK.Mathematics.Quaternion(
+                    (float)model.rotationQuaternion.X, (float)model.rotationQuaternion.Y,
+                    (float)model.rotationQuaternion.Z, (float)model.rotationQuaternion.W);
+
+                Matrix4 fullTransform = Matrix4.CreateScale(model.resizeX, model.resizeY, model.resizeZ)
+                    * Matrix4.CreateFromQuaternion(openTkQuat)
+                    * Matrix4.CreateTranslation(model.repositionX, model.repositionY, model.repositionZ)
+                    * boneTransform;
+
+                for (int gi = 0; gi < model.Header.numGroups; gi++)
+                {
+                    if (model.Groups[gi].HiddenQ) continue;
+
+                    int offsetVert = model.Groups[gi].offsetVert;
+
+                    for (int pi = model.Groups[gi].offsetPoly;
+                         pi < model.Groups[gi].offsetPoly + model.Groups[gi].numPoly;
+                         pi++)
+                    {
+                        // Transform vertices by the full transform
+                        Vector4 v0h = new Vector4(
+                            model.Verts[model.Polys[pi].Verts[0] + offsetVert].X,
+                            model.Verts[model.Polys[pi].Verts[0] + offsetVert].Y,
+                            model.Verts[model.Polys[pi].Verts[0] + offsetVert].Z, 1.0f) * fullTransform;
+                        Vector4 v1h = new Vector4(
+                            model.Verts[model.Polys[pi].Verts[1] + offsetVert].X,
+                            model.Verts[model.Polys[pi].Verts[1] + offsetVert].Y,
+                            model.Verts[model.Polys[pi].Verts[1] + offsetVert].Z, 1.0f) * fullTransform;
+                        Vector4 v2h = new Vector4(
+                            model.Verts[model.Polys[pi].Verts[2] + offsetVert].X,
+                            model.Verts[model.Polys[pi].Verts[2] + offsetVert].Y,
+                            model.Verts[model.Polys[pi].Verts[2] + offsetVert].Z, 1.0f) * fullTransform;
+
+                        Vector3 v0 = v0h.Xyz / v0h.W;
+                        Vector3 v1 = v1h.Xyz / v1h.W;
+                        Vector3 v2 = v2h.Xyz / v2h.W;
+
+                        if (RayTriangleIntersect(rayOrigin, rayDir, v0, v1, v2, out float dist))
+                        {
+                            if (dist > 0 && dist < minDist)
+                            {
+                                minDist = dist;
+                                hit = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            return hit;
         }
 
         public static int GetClosestFieldBone(FieldSkeleton fSkeleton, FieldFrame fFrame,
                                               int px, int py)
         {
-            int iGetClosestFieldBoneResult;
-
-            int bi, nBones, height, jsp;
-            float min_z;
-
+            // Get viewport
             int[] vp = new int[4];
-            double[] P_matrix = new double[16];
+            GL.GetInteger(GetPName.Viewport, vp);
+            int height = vp[3];
+
+            // Get view and projection matrices from GLRenderer
+            Matrix4 view = GLRenderer.ViewMatrix;
+            Matrix4 projection = GLRenderer.ProjectionMatrix;
+
+            // Create ray from screen coordinates
+            Vector4 viewport = new Vector4(vp[0], vp[1], vp[2], vp[3]);
+            float screenY = height - py;
+
+            // Build skeleton root transform
+            // Use pre-multiplication to match OpenGL's column-vector convention:
+            // OpenGL: M = M * T * R means v' = M * T * R * v (R applied first, then T)
+            // Row-vector equivalent: v * R_row * T_row requires building R * T
             double[] rot_mat = new double[16];
+            //BuildRotationMatrixWithQuaternions(fFrame.rootRotationAlpha, fFrame.rootRotationBeta, fFrame.rootRotationGamma, ref rot_mat);
+            Matrix4 rotMatrix = BuildRotationMatrixWithQuaternions(fFrame.rootRotationAlpha, fFrame.rootRotationBeta, fFrame.rootRotationGamma);
 
-            int[] selBuff = new int[fSkeleton.bones.Count * 4];
+            // Build root transform: rotation first, then translations (in reverse order of OpenGL calls)
+            Matrix4 rootTransform = rotMatrix
+                * Matrix4.CreateTranslation((float)fFrame.rootTranslationX,
+                                           (float)(-fFrame.rootTranslationY),
+                                           (float)fFrame.rootTranslationZ);
 
-            string[] joint_stack = new string[fSkeleton.bones.Count * 4];
+            // Unproject to create ray (using identity for model since we transform vertices manually)
+            Vector3 nearPoint = Unproject(new Vector3(px, screenY, 0.0f), Matrix4.Identity, view, projection, viewport);
+            Vector3 farPoint = Unproject(new Vector3(px, screenY, 1.0f), Matrix4.Identity, view, projection, viewport);
+            Vector3 rayOrigin = nearPoint;
+            Vector3 rayDir = Vector3.Normalize(farPoint - nearPoint);
 
-            jsp = 0;
+            // Setup matrix stack for hierarchy traversal
+            string[] joint_stack = new string[fSkeleton.bones.Count + 1];
+            Matrix4[] matrixStack = new Matrix4[fSkeleton.bones.Count + 2];
+            int matrixStackPtr = 0;
+            int jsp = 0;
+
             joint_stack[jsp] = fSkeleton.bones[0].joint_f;
+            Matrix4 currentMatrix = rootTransform;
+            matrixStack[matrixStackPtr++] = currentMatrix;
 
-            glSelectBuffer(fSkeleton.bones.Count * 4, selBuff);
-            glInitNames();
+            int closestBone = -1;
+            float closestDist = float.MaxValue;
 
-            glRenderMode(GLRenderingMode.GL_SELECT);
-
-            glMatrixMode(GLMatrixModeList.GL_PROJECTION);
-            glPushMatrix();
-            glGetDoublev((uint)GLCapability.GL_PROJECTION_MATRIX, P_matrix);
-            glLoadIdentity();
-
-            glGetIntegerv((uint)GLCapability.GL_VIEWPORT, vp);
-            height = vp[3];
-
-            gluPickMatrix(px - 1, height - py + 1, 3, 3, vp);
-            //gluPerspective(60, (float)width / height, 0.1, 10000); //'max(0.1 - DIST, 0.1), ComputeHRCDiameter(obj) * 2 - DIST
-            glMultMatrixd(P_matrix);
-
-            glMatrixMode(GLMatrixModeList.GL_MODELVIEW);
-            glPushMatrix();
-
-            glTranslated(fFrame.rootTranslationX, 0, 0);
-            glTranslated(0, -fFrame.rootTranslationY, 0);
-            glTranslated(0, 0, fFrame.rootTranslationZ);
-
-            BuildRotationMatrixWithQuaternions(fFrame.rootRotationAlpha, fFrame.rootRotationBeta, fFrame.rootRotationGamma, ref rot_mat);
-            glMultMatrixd(rot_mat);
-
-            for (bi = 0; bi < fSkeleton.bones.Count; bi++)
+            for (int bi = 0; bi < fSkeleton.bones.Count; bi++)
             {
-                glPushName((uint)bi);
-
                 while (!(fSkeleton.bones[bi].joint_f == joint_stack[jsp]) && jsp > 0)
                 {
-                    glPopMatrix();
+                    matrixStackPtr--;
+                    currentMatrix = matrixStack[matrixStackPtr];
                     jsp--;
                 }
-                glPushMatrix();
+                matrixStack[matrixStackPtr++] = currentMatrix;
 
-                //            'glRotated Frame.Rotations(bi).Beta, 0#, 1#, 0#
-                //            'glRotated Frame.Rotations(bi).Alpha, 1#, 0#, 0#
-                //            'glRotated Frame.Rotations(bi).Gamma, 0#, 0#, 1#
+                //BuildRotationMatrixWithQuaternions(fFrame.rotations[bi].alpha, fFrame.rotations[bi].beta, fFrame.rotations[bi].gamma, ref rot_mat);
+                rotMatrix = BuildRotationMatrixWithQuaternions(fFrame.rotations[bi].alpha, fFrame.rotations[bi].beta, fFrame.rotations[bi].gamma);
+                // Pre-multiply to match OpenGL's transform order
+                currentMatrix = rotMatrix * currentMatrix;
 
-                BuildRotationMatrixWithQuaternions(fFrame.rotations[bi].alpha, fFrame.rotations[bi].beta, fFrame.rotations[bi].gamma, ref rot_mat);
-                glMultMatrixd(rot_mat);
+                // Test ray intersection with this bone
+                if (RayIntersectsBone(rayOrigin, rayDir, fSkeleton.bones[bi], currentMatrix, out float dist))
+                {
+                    if (dist < closestDist)
+                    {
+                        closestDist = dist;
+                        closestBone = bi;
+                    }
+                }
 
-                DrawFieldBone(fSkeleton.bones[bi], false);
-
-                glTranslated(0, 0, -fSkeleton.bones[bi].len);
+                // Pre-multiply translation to match OpenGL's GL.Translate behavior
+                currentMatrix = Matrix4.CreateTranslation(0, 0, (float)(-fSkeleton.bones[bi].len)) * currentMatrix;
                 jsp++;
                 joint_stack[jsp] = fSkeleton.bones[bi].joint_i;
-
-                glPopName();
             }
 
-            while (jsp > 0)
+            return closestBone;
+        }
+
+        /// <summary>
+        /// Tests ray intersection with a specific resource's geometry.
+        /// </summary>
+        private static bool RayIntersectsResource(Vector3 rayOrigin, Vector3 rayDir,
+                                                   FieldRSDResource resource, Matrix4 boneTransform,
+                                                   out float minDist)
+        {
+            minDist = float.MaxValue;
+            bool hit = false;
+
+            var model = resource.Model;
+            if (model.Polys == null) return false;
+
+            // Build model transform (pre-multiply order to match OpenGL)
+            // OpenGL does: Push bone matrix, Translate, Rotate, Scale, Draw
+            // For row-vectors: v * Scale * Rotate * Translate * Bone
+            var openTkQuat = new OpenTK.Mathematics.Quaternion(
+                (float)model.rotationQuaternion.X, (float)model.rotationQuaternion.Y,
+                (float)model.rotationQuaternion.Z, (float)model.rotationQuaternion.W);
+
+            Matrix4 fullTransform = Matrix4.CreateScale(model.resizeX, model.resizeY, model.resizeZ)
+                * Matrix4.CreateFromQuaternion(openTkQuat)
+                * Matrix4.CreateTranslation(model.repositionX, model.repositionY, model.repositionZ)
+                * boneTransform;
+
+            for (int gi = 0; gi < model.Header.numGroups; gi++)
             {
-                glPopMatrix();
-                jsp--;
-            }
-            glPopMatrix();
+                if (model.Groups[gi].HiddenQ) continue;
 
-            glMatrixMode(GLMatrixModeList.GL_PROJECTION);
-            glPopMatrix();
+                int offsetVert = model.Groups[gi].offsetVert;
 
-            nBones = glRenderMode(GLRenderingMode.GL_RENDER);
-
-            iGetClosestFieldBoneResult = -1;
-            min_z = -1;
-
-            for (bi = 0; bi < nBones; bi++)
-            {
-                if (CompareLongs((long)min_z, selBuff[bi * 4 + 1]))
+                for (int pi = model.Groups[gi].offsetPoly;
+                     pi < model.Groups[gi].offsetPoly + model.Groups[gi].numPoly;
+                     pi++)
                 {
-                    min_z = selBuff[bi * 4 + 1];
-                    iGetClosestFieldBoneResult = selBuff[bi * 4 + 3];
+                    // Transform vertices by the full transform
+                    Vector4 v0h = new Vector4(
+                        model.Verts[model.Polys[pi].Verts[0] + offsetVert].X,
+                        model.Verts[model.Polys[pi].Verts[0] + offsetVert].Y,
+                        model.Verts[model.Polys[pi].Verts[0] + offsetVert].Z, 1.0f) * fullTransform;
+                    Vector4 v1h = new Vector4(
+                        model.Verts[model.Polys[pi].Verts[1] + offsetVert].X,
+                        model.Verts[model.Polys[pi].Verts[1] + offsetVert].Y,
+                        model.Verts[model.Polys[pi].Verts[1] + offsetVert].Z, 1.0f) * fullTransform;
+                    Vector4 v2h = new Vector4(
+                        model.Verts[model.Polys[pi].Verts[2] + offsetVert].X,
+                        model.Verts[model.Polys[pi].Verts[2] + offsetVert].Y,
+                        model.Verts[model.Polys[pi].Verts[2] + offsetVert].Z, 1.0f) * fullTransform;
+
+                    Vector3 v0 = v0h.Xyz / v0h.W;
+                    Vector3 v1 = v1h.Xyz / v1h.W;
+                    Vector3 v2 = v2h.Xyz / v2h.W;
+
+                    if (RayTriangleIntersect(rayOrigin, rayDir, v0, v1, v2, out float dist))
+                    {
+                        if (dist > 0 && dist < minDist)
+                        {
+                            minDist = dist;
+                            hit = true;
+                        }
+                    }
                 }
             }
 
-            return iGetClosestFieldBoneResult;
+            return hit;
         }
 
         public static int GetClosestFieldBonePiece(FieldSkeleton fSkeleton, FieldFrame fFrame,
                                                    int iBoneSelected, int px, int py)
         {
-            int iGetClosestFieldBonePieceResult;
-
-            int iBoneIdx, iPolyIdx, iNumPieces, width, height, jsp;
-            float min_z;
-
+            // Get viewport
             int[] vp = new int[4];
-            double[] P_matrix = new double[16];
+            GL.GetInteger(GetPName.Viewport, vp);
+            int height = vp[3];
+
+            // Get view and projection matrices from GLRenderer
+            Matrix4 view = GLRenderer.ViewMatrix;
+            Matrix4 projection = GLRenderer.ProjectionMatrix;
+
+            // Create ray from screen coordinates
+            Vector4 viewport = new Vector4(vp[0], vp[1], vp[2], vp[3]);
+            float screenY = height - py;
+
+            // Build skeleton root transform (pre-multiply to match OpenGL)
             double[] rot_mat = new double[16];
+            //BuildRotationMatrixWithQuaternions(fFrame.rootRotationAlpha, fFrame.rootRotationBeta, fFrame.rootRotationGamma, ref rot_mat);
+            Matrix4 rotMatrix = BuildRotationMatrixWithQuaternions(fFrame.rootRotationAlpha, fFrame.rootRotationBeta, fFrame.rootRotationGamma);
 
-            int[] selBuff = new int[fSkeleton.bones[iBoneSelected].nResources * 4];
+            Matrix4 rootTransform = rotMatrix
+                * Matrix4.CreateTranslation((float)fFrame.rootTranslationX,
+                                           (float)(-fFrame.rootTranslationY),
+                                           (float)fFrame.rootTranslationZ);
 
-            //string[] joint_stack = new string[Skeleton.nBones];
-            string[] joint_stack = new string[fSkeleton.bones.Count];
-            jsp = 0;
+            // Navigate to the selected bone through the hierarchy
+            string[] joint_stack = new string[fSkeleton.bones.Count + 1];
+            Matrix4[] matrixStack = new Matrix4[fSkeleton.bones.Count + 2];
+            int matrixStackPtr = 0;
+            int jsp = 0;
 
-            glSelectBuffer(fSkeleton.bones[iBoneSelected].nResources * 4, selBuff);
-            glInitNames();
+            joint_stack[jsp] = fSkeleton.bones[0].joint_f;
+            Matrix4 currentMatrix = rootTransform;
+            matrixStack[matrixStackPtr++] = currentMatrix;
 
-            glRenderMode(GLRenderingMode.GL_SELECT);
-
-            glMatrixMode(GLMatrixModeList.GL_PROJECTION);
-            glPushMatrix();
-            glGetDoublev((uint)GLCapability.GL_PROJECTION_MATRIX, P_matrix);
-            glLoadIdentity();
-
-            glGetIntegerv((uint)GLCapability.GL_VIEWPORT, vp);
-            width = vp[2];
-            height = vp[3];
-
-            gluPickMatrix(px - 1, height - py + 1, 3, 3, vp);
-            gluPerspective(60, (float)width / height, 0.1, 10000);        // max(0.1 - DIST, 0.1) , ComputeFieldDiameter(ref Skeleton) * 2 - DIST);
-            //glMultMatrixd(P_matrix);
-
-            glMatrixMode(GLMatrixModeList.GL_MODELVIEW);
-            glPushMatrix();
-
-            glTranslated(fFrame.rootTranslationX, 0, 0);
-            glTranslated(0, -fFrame.rootTranslationY, 0);
-            glTranslated(0, 0, fFrame.rootTranslationZ);
-
-            BuildRotationMatrixWithQuaternions(fFrame.rootRotationAlpha, fFrame.rootRotationBeta, fFrame.rootRotationGamma, ref rot_mat);
-            glMultMatrixd(rot_mat);
-
-            for (iBoneIdx = 0; iBoneIdx < iBoneSelected; iBoneIdx++)
+            for (int iBoneIdx = 0; iBoneIdx < iBoneSelected; iBoneIdx++)
             {
                 while (!(fSkeleton.bones[iBoneIdx].joint_f == joint_stack[jsp]) && jsp > 0)
                 {
-                    glPopMatrix();
+                    matrixStackPtr--;
+                    currentMatrix = matrixStack[matrixStackPtr];
                     jsp--;
                 }
-                glPushMatrix();
+                matrixStack[matrixStackPtr++] = currentMatrix;
 
-                //  glRotated Frame.Rotations(bi).Beta, 0#, 1#, 0#
-                //  glRotated Frame.Rotations(bi).Alpha, 1#, 0#, 0#
-                //  glRotated Frame.Rotations(bi).Gamma, 0#, 0#, 1#
+                //BuildRotationMatrixWithQuaternions(fFrame.rotations[iBoneIdx].alpha,
+                //                                   fFrame.rotations[iBoneIdx].beta,
+                //                                   fFrame.rotations[iBoneIdx].gamma, ref rot_mat);
+                rotMatrix = BuildRotationMatrixWithQuaternions(fFrame.rotations[iBoneIdx].alpha,
+                                                   fFrame.rotations[iBoneIdx].beta,
+                                                   fFrame.rotations[iBoneIdx].gamma);
+                // Pre-multiply to match OpenGL's transform order
+                currentMatrix = rotMatrix * currentMatrix;
 
-                BuildRotationMatrixWithQuaternions(fFrame.rotations[iBoneIdx].alpha, 
-                                                   fFrame.rotations[iBoneIdx].beta, 
-                                                   fFrame.rotations[iBoneIdx].gamma, ref rot_mat);
-                glMultMatrixd(rot_mat);
-
-                glTranslated(0, 0, -fSkeleton.bones[iBoneIdx].len);
+                // Pre-multiply translation
+                currentMatrix = Matrix4.CreateTranslation(0, 0, (float)(-fSkeleton.bones[iBoneIdx].len)) * currentMatrix;
 
                 jsp++;
                 joint_stack[jsp] = fSkeleton.bones[iBoneIdx].joint_i;
             }
 
+            // Navigate to selected bone
             while (!(fSkeleton.bones[iBoneSelected].joint_f == joint_stack[jsp]) && jsp > 0)
             {
-                glPopMatrix();
+                matrixStackPtr--;
+                currentMatrix = matrixStack[matrixStackPtr];
                 jsp--;
             }
-            glPushMatrix();
 
-            glRotated(fFrame.rotations[iBoneSelected].beta, 0, 1, 0);
-            glRotated(fFrame.rotations[iBoneSelected].alpha, 1, 0, 0);
-            glRotated(fFrame.rotations[iBoneSelected].gamma, 0, 0, 1);
-            jsp++;
+            // Apply selected bone's rotation (pre-multiply)
+            //BuildRotationMatrixWithQuaternions(fFrame.rotations[iBoneSelected].alpha,
+            //                                   fFrame.rotations[iBoneSelected].beta,
+            //                                   fFrame.rotations[iBoneSelected].gamma, ref rot_mat);
+            rotMatrix = BuildRotationMatrixWithQuaternions(fFrame.rotations[iBoneSelected].alpha,
+                                               fFrame.rotations[iBoneSelected].beta,
+                                               fFrame.rotations[iBoneSelected].gamma);
+            currentMatrix = rotMatrix * currentMatrix;
 
-            for (iPolyIdx = 0; iPolyIdx < fSkeleton.bones[iBoneSelected].nResources; iPolyIdx++)
+            // Unproject to create ray
+            Vector3 nearPoint = Unproject(new Vector3(px, screenY, 0.0f), Matrix4.Identity, view, projection, viewport);
+            Vector3 farPoint = Unproject(new Vector3(px, screenY, 1.0f), Matrix4.Identity, view, projection, viewport);
+            Vector3 rayOrigin = nearPoint;
+            Vector3 rayDir = Vector3.Normalize(farPoint - nearPoint);
+
+            // Test each resource in the bone
+            int closestPiece = -1;
+            float closestDist = float.MaxValue;
+
+            for (int iPolyIdx = 0; iPolyIdx < fSkeleton.bones[iBoneSelected].nResources; iPolyIdx++)
             {
-                glPushName((uint)iPolyIdx);
-
-                DrawRSDResource(fSkeleton.bones[iBoneSelected].fRSDResources[iPolyIdx], false);
-
-                glPopName();
-            }
-
-            while (jsp > 0)
-            {
-                glPopMatrix();
-                jsp--;
-            }
-            glPopMatrix();
-            glMatrixMode(GLMatrixModeList.GL_PROJECTION);
-            glPopMatrix();
-
-            iNumPieces = glRenderMode(GLRenderingMode.GL_RENDER);
-            iGetClosestFieldBonePieceResult = -1;
-            min_z = -1;
-
-            for (iPolyIdx = 0; iPolyIdx < iNumPieces; iPolyIdx++)
-            {
-                if (CompareLongs((long)min_z, selBuff[iPolyIdx * 4 + 1]))
+                if (RayIntersectsResource(rayOrigin, rayDir, fSkeleton.bones[iBoneSelected].fRSDResources[iPolyIdx],
+                                          currentMatrix, out float dist))
                 {
-                    min_z = selBuff[iPolyIdx * 4 + 1];
-                    iGetClosestFieldBonePieceResult = selBuff[iPolyIdx * 4 + 3];
+                    if (dist < closestDist)
+                    {
+                        closestDist = dist;
+                        closestPiece = iPolyIdx;
+                    }
                 }
             }
-            //  Debug.Print GetClosestHRCBonePiece, nPieces
 
-            return iGetClosestFieldBonePieceResult;
+            return closestPiece;
         }
 
         public static void AddFieldBone(ref FieldBone fBone, ref PModel Model)
@@ -702,28 +874,28 @@ namespace KimeraCS
             for (ri = 0; ri < fBone.nResources; ri++)
             {
                 //  Debug.Print "File=", bone.Resources(ri).res_file, bone.Resources(ri).Model.fileName
-                if (glIsEnabled(GLCapability.GL_LIGHTING))
+                if (GL.IsEnabled(EnableCap.Lighting))
                 {
                     tmpRSDResource = fBone.fRSDResources[ri];
                     ApplyCurrentVColors(ref tmpRSDResource.Model);
                     fBone.fRSDResources[ri] = tmpRSDResource;
                 }
 
-                glMatrixMode(GLMatrixModeList.GL_MODELVIEW);
-                glPushMatrix();
+                GL.MatrixMode(MatrixMode.Modelview);
+                GL.PushMatrix();
 
                 SetCameraModelViewQuat(fBone.fRSDResources[ri].Model.repositionX, fBone.fRSDResources[ri].Model.repositionY, fBone.fRSDResources[ri].Model.repositionZ,
                                        fBone.fRSDResources[ri].Model.rotationQuaternion,
                                        fBone.fRSDResources[ri].Model.resizeX, fBone.fRSDResources[ri].Model.resizeY, fBone.fRSDResources[ri].Model.resizeZ);
 
-                glScalef(fBone.resizeX, fBone.resizeY, fBone.resizeZ);
+                GL.Scaled(fBone.resizeX, fBone.resizeY, fBone.resizeZ);
 
                 tmpRSDResource = fBone.fRSDResources[ri];
                 ApplyPChanges(ref tmpRSDResource.Model, false);
                 fBone.fRSDResources[ri] = tmpRSDResource;
 
-                glMatrixMode(GLMatrixModeList.GL_MODELVIEW);
-                glPopMatrix();
+                GL.MatrixMode(MatrixMode.Modelview);
+                GL.PopMatrix();
             }
 
             if (merge)
@@ -745,7 +917,6 @@ namespace KimeraCS
         public static void ApplyFieldChanges(ref FieldSkeleton fSkeleton, FieldFrame fFrame, bool merge)
         {
             int bi, jsp;
-            //string[] joint_stack = new string[fSkeleton.nBones];
             string[] joint_stack = new string[fSkeleton.bones.Count + 1];
 
             FieldBone tmpfBone;
@@ -753,28 +924,26 @@ namespace KimeraCS
             jsp = 0;
             joint_stack[jsp] = fSkeleton.bones[0].joint_f;
 
-            glMatrixMode(GLMatrixModeList.GL_MODELVIEW);
+            GL.MatrixMode(MatrixMode.Modelview);
 
-            //for (bi = 0; bi < fSkeleton.nBones; bi++)
             for (bi = 0; bi < fSkeleton.bones.Count; bi++)
             {
                 while ((fSkeleton.bones[bi].joint_f != joint_stack[jsp]) && jsp > 0)
                 {
-                    glPopMatrix();
+                    GL.PopMatrix();
                     jsp--;
                 }
-                glPushMatrix();
+                GL.PushMatrix();
 
-                glRotated(fFrame.rotations[bi].beta, 0, 1, 0);
-                glRotated(fFrame.rotations[bi].alpha, 1, 0, 0);
-                glRotated(fFrame.rotations[bi].gamma, 0, 0, 1);
+                GL.Rotated(fFrame.rotations[bi].beta, 0, 1, 0);
+                GL.Rotated(fFrame.rotations[bi].alpha, 1, 0, 0);
+                GL.Rotated(fFrame.rotations[bi].gamma, 0, 0, 1);
 
-                //  Debug.Print bi, obj.Bones(bi).joint_f, obj.Bones(bi).NumResources
                 tmpfBone = fSkeleton.bones[bi];
                 ApplyFieldBoneChanges(ref tmpfBone, merge);
                 fSkeleton.bones[bi] = tmpfBone;
 
-                glTranslated(0, 0, -fSkeleton.bones[bi].len);
+                GL.Translated(0, 0, -fSkeleton.bones[bi].len);
 
                 jsp++;
                 joint_stack[jsp] = fSkeleton.bones[bi].joint_i;
@@ -782,7 +951,7 @@ namespace KimeraCS
 
             while (jsp > 0)
             {
-                glPopMatrix();
+                GL.PopMatrix();
                 jsp--;
             }
         }
@@ -812,7 +981,7 @@ namespace KimeraCS
 
                     strRSDList = strRSDList + " " + tmpRSDResource.res_file.ToUpper();
 
-                    WriteRSDResource(tmpRSDResource, strDirectoryPath + "\\" + fBone.fRSDResources[ri].res_file.ToUpper() + ".RSD");
+                    WriteRSDResource(tmpRSDResource, strDirectoryPath + "\\" + fBone.fRSDResources[ri].res_file.ToUpper() + ".RSD", strDirectoryPath);
 
                     if (tmpRSDResource.Model.Polys != null)
                         WriteGlobalPModel(ref tmpRSDResource.Model, strDirectoryPath + "\\" + fBone.fRSDResources[ri].Model.fileName.ToUpper());

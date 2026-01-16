@@ -1,14 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
-using System.ComponentModel;
-using System.Threading;
-using System.Data;
-using System.Drawing;
-using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using KimeraCS.Core;
 
 namespace KimeraCS
 {
@@ -18,11 +13,9 @@ namespace KimeraCS
 
     using static FF7BattleSkeleton;
     using static FF7BattleAnimationsPack;
-    using static FF7BattleAnimation;
 
     using static FileTools;
     using static Utils;
-    using static GDI32;
 
     public partial class FrmInterpolateAll : Form
     {
@@ -37,8 +30,8 @@ namespace KimeraCS
         private const int UNIQUE_BATTLE_ANIMS_COUNT = 391;
         private const int UNIQUE_MAGIC_ANIMS_COUNT = 79;
 
-        public bool bCancelPressed;
-        public int numTotalAnims;
+        private bool bCancelPressed;
+        private int numTotalAnims;
 
         public FrmInterpolateAll()
         {
@@ -105,6 +98,28 @@ namespace KimeraCS
 
         private void BtnExtCharLGPSrc_Click(object sender, EventArgs e)
         {
+            DialogResult result;
+            string path;
+
+            using (var folderDialog = new FolderBrowserDialog())
+            {
+                folderDialog.Description =
+                    "Select the source path where all the CHAR.LGP files are:";
+                result = folderDialog.ShowDialog();
+                path = folderDialog.SelectedPath;
+            }
+
+            if (result == DialogResult.OK)
+            {
+                if (!string.IsNullOrEmpty(path))
+                {
+                    // Put Global folder for input unswizzled.
+                    strCharLGPPathSrc = path;
+                    txtExtractedCharLGPSrc.Text = path;
+                }
+            }
+
+            /* The Tmr function crashes so I'm removing it
             FolderBrowserDialogEX fbdCharSrcDirectory = new FolderBrowserDialogEX();
 
             // We must select the directory from where to read the files.
@@ -134,11 +149,33 @@ namespace KimeraCS
                 }
             }
 
-            fbdCharSrcDirectory.Dispose();
+            fbdCharSrcDirectory.Dispose();*/
         }
 
         private void BtnExtCharLGPDst_Click(object sender, EventArgs e)
         {
+            DialogResult result;
+            string path;
+
+            using (var folderDialog = new FolderBrowserDialog())
+            {
+                folderDialog.Description =
+                    "Select the destination path where all the CHAR.LGP animation files will be put:";
+                result = folderDialog.ShowDialog();
+                path = folderDialog.SelectedPath;
+            }
+
+            if (result == DialogResult.OK)
+            {
+                if (!string.IsNullOrEmpty(path))
+                {
+                    // Put Global folder for input unswizzled.
+                    strCharLGPPathDest = path;
+                    txtExtractedCharLGPDest.Text = path;
+                }
+            }
+
+            /* The Tmr function crashes so I'm removing it
             FolderBrowserDialogEX fbdCharDestDirectory = new FolderBrowserDialogEX();
 
             // We must select the directory from where to read the files.
@@ -168,11 +205,33 @@ namespace KimeraCS
                 }
             }
 
-            fbdCharDestDirectory.Dispose();
+            fbdCharDestDirectory.Dispose();*/
         }
 
         private void BtnExtBattleLGPSrc_Click(object sender, EventArgs e)
         {
+            DialogResult result;
+            string path;
+
+            using (var folderDialog = new FolderBrowserDialog())
+            {
+                folderDialog.Description =
+                    "Select the source path where all the BATTLE.LGP files are:";
+                result = folderDialog.ShowDialog();
+                path = folderDialog.SelectedPath;
+            }
+
+            if (result == DialogResult.OK)
+            {
+                if (!string.IsNullOrEmpty(path))
+                {
+                    // Put Global folder for input unswizzled.
+                    strBattleLGPPathSrc = path;
+                    txtExtractedBattleLGPSrc.Text = path;
+                }
+            }
+
+            /* The Tmr function crashes so I'm removing it
             FolderBrowserDialogEX fbdBattleSrcDirectory = new FolderBrowserDialogEX();
 
             // We must select the directory from where to read the files.
@@ -202,11 +261,33 @@ namespace KimeraCS
                 }
             }
 
-            fbdBattleSrcDirectory.Dispose();
+            fbdBattleSrcDirectory.Dispose();*/
         }
 
         private void BtnExtBattleLGPDst_Click(object sender, EventArgs e)
         {
+            DialogResult result;
+            string path;
+
+            using (var folderDialog = new FolderBrowserDialog())
+            {
+                folderDialog.Description =
+                    "Select the destination path where all the BATTLE.LGP animation files will be put:";
+                result = folderDialog.ShowDialog();
+                path = folderDialog.SelectedPath;
+            }
+
+            if (result == DialogResult.OK)
+            {
+                if (!string.IsNullOrEmpty(path))
+                {
+                    // Put Global folder for input unswizzled.
+                    strBattleLGPPathDest = path;
+                    txtExtractedBattleLGPDest.Text = path;
+                }
+            }
+
+            /* The Tmr function crashes so I'm removing it
             FolderBrowserDialogEX fbdBattleDestDirectory = new FolderBrowserDialogEX();
 
             // We must select the directory from where to read the files.
@@ -236,11 +317,33 @@ namespace KimeraCS
                 }
             }
 
-            fbdBattleDestDirectory.Dispose();
+            fbdBattleDestDirectory.Dispose();*/
         }
 
         private void BtnExtMagicLGPSrc_Click(object sender, EventArgs e)
         {
+            DialogResult result;
+            string path;
+
+            using (var folderDialog = new FolderBrowserDialog())
+            {
+                folderDialog.Description =
+                    "Select the source path where all the BATTLE.LGP files are:";
+                result = folderDialog.ShowDialog();
+                path = folderDialog.SelectedPath;
+            }
+
+            if (result == DialogResult.OK)
+            {
+                if (!string.IsNullOrEmpty(path))
+                {
+                    // Put Global folder for input unswizzled.
+                    strMagicLGPPathSrc = path;
+                    txtExtractedMagicLGPSrc.Text = path;
+                }
+            }
+
+            /* The Tmr function crashes so I'm removing it
             FolderBrowserDialogEX fbdMagicSrcDirectory = new FolderBrowserDialogEX();
 
             // We must select the directory from where to read the files.
@@ -270,11 +373,33 @@ namespace KimeraCS
                 }
             }
 
-            fbdMagicSrcDirectory.Dispose();
+            fbdMagicSrcDirectory.Dispose();*/
         }
 
         private void BtnExtMagicLGPDst_Click(object sender, EventArgs e)
         {
+            DialogResult result;
+            string path;
+
+            using (var folderDialog = new FolderBrowserDialog())
+            {
+                folderDialog.Description =
+                    "Select the destination path where all the MAGIC.LGP animation files will be put:";
+                result = folderDialog.ShowDialog();
+                path = folderDialog.SelectedPath;
+            }
+
+            if (result == DialogResult.OK)
+            {
+                if (!string.IsNullOrEmpty(path))
+                {
+                    // Put Global folder for input unswizzled.
+                    strMagicLGPPathDest = path;
+                    txtExtractedMagicLGPDest.Text = path;
+                }
+            }
+
+            /* The Tmr function crashes so I'm removing it
             FolderBrowserDialogEX fbdMagicDestDirectory = new FolderBrowserDialogEX();
 
             // We must select the directory from where to read the files.
@@ -304,7 +429,7 @@ namespace KimeraCS
                 }
             }
 
-            fbdMagicDestDirectory.Dispose();
+            fbdMagicDestDirectory.Dispose();*/
         }
 
         private void BtnGo_Click(object sender, EventArgs e)
@@ -334,7 +459,7 @@ namespace KimeraCS
             }
         }
 
-        public void ActivateSettings()
+        private void ActivateSettings()
         {
             gbSettings.Enabled = true;
             gbProgress.Enabled = false;
@@ -352,7 +477,7 @@ namespace KimeraCS
             ActivateSettings();
         }
 
-        public void ListAllUniqueCharAnimations(ref List<STSkeletonAnimationNames> lstUniqueCharSkAnim)
+        private void ListAllUniqueCharAnimations(ref List<STSkeletonAnimationNames> lstUniqueCharSkAnim)
         {
             HashSet<string> hsUniqueCharAnims = new HashSet<string>();
 
@@ -384,7 +509,7 @@ namespace KimeraCS
                                      });
         }
 
-        public async void InterpolateAllAnimations()
+        private async void InterpolateAllAnimations()
         {
             int iCounter;
 
@@ -439,7 +564,7 @@ namespace KimeraCS
                     {
                         if (File.Exists(txtExtractedCharLGPSrc.Text + "\\" + itmSkAnim.strSkeleton))
                         {
-                            fSkeleton = new FieldSkeleton(txtExtractedCharLGPSrc.Text + "\\" + itmSkAnim.strSkeleton, false);
+                            fSkeleton = UserPrompts.FieldSkeletonLoader(txtExtractedCharLGPSrc.Text + "\\" + itmSkAnim.strSkeleton, false);
                         }
                         else
                         {
@@ -522,7 +647,7 @@ namespace KimeraCS
                 //lstbAnimationsPackFiles = new string[1] { "CCDA" };
 
                 // Let's set the global var modelType to battle skeletons
-                modelType = K_AA_SKELETON;
+                modelType = ModelType.K_AA_SKELETON;
 
                 foreach (string itmBattleAnimation in lstbAnimationsPackFiles)
                 {
@@ -537,14 +662,44 @@ namespace KimeraCS
                     strbAnimationsPackFullWriteFileName = strBattleLGPPathDest + "\\" + baseBattleAnimationFileName;
 
                     //  Load Battle Skeleton and Animations Pack files
-                    bSkeleton = new BattleSkeleton(strbSkeletonFullFileName,
-                                                   CanHaveLimitBreak(Path.GetFileNameWithoutExtension(strbSkeletonFullFileName).ToUpper()),
-                                                   true);
+                    bSkeleton = UserPrompts.BattleSkeletonLoader(strbSkeletonFullFileName,
+                        CanHaveLimitBreak(Path.GetFileNameWithoutExtension(strbSkeletonFullFileName).ToUpper()));
 
                     //  Interpolate Animation
                     if (SameBattleAnimNumBones(strbAnimationsPackFullFileName, bSkeleton))
                     {
                         bAnimationsPack = new BattleAnimationsPack(bSkeleton, strbAnimationsPackFullFileName);
+                        if (bAnimationsPack.WrongAnimationCount)
+                            rtbLog.AppendText("Warning. The number of animations of the Battle Animation Pack " +
+                                "is lower than the number of animations of the Battle Skeleton " +
+                                "header. FIXING.\n");
+
+                        strGlobalBattleAnimationName = "--";
+                        string strBattleAnimPackFileName;
+                        switch (modelType)
+                        {
+                            case ModelType.K_AA_SKELETON:
+                                if (Path.GetExtension(strbAnimationsPackFullFileName).Length == 4)
+                                    strBattleAnimPackFileName = Path.GetFileName(strbAnimationsPackFullFileName).ToUpper();
+                                else
+                                {
+                                    // Let's check if we are opening all the model or only loading an animation
+                                    if (Path.GetFileName(strbAnimationsPackFullFileName).ToUpper().EndsWith("AA"))
+                                        strBattleAnimPackFileName = Path.GetFileNameWithoutExtension(strbAnimationsPackFullFileName).Substring(0, 2).ToUpper() + "DA";
+                                    else
+                                        strBattleAnimPackFileName = Path.GetFileNameWithoutExtension(strbAnimationsPackFullFileName).ToUpper();
+                                }
+
+
+                                strGlobalBattleAnimationName = Path.GetFileNameWithoutExtension(strBattleAnimPackFileName);
+                                break;
+
+                            default:
+                                strBattleAnimPackFileName = Path.GetFileNameWithoutExtension(strbAnimationsPackFullFileName).ToUpper() + ".A00";
+
+                                strGlobalMagicAnimationName = strBattleAnimPackFileName;
+                                break;
+                        }
 
                         await Task.Run(() => InterpolateBattleAnimationsPack(ref bSkeleton, ref bAnimationsPack, (int)nudInterpFrameBattleMagic.Value, false));
                         Task.WaitAll();
@@ -603,7 +758,7 @@ namespace KimeraCS
                 //lstbAnimationsPackFiles = new string[1] { "CCDA" };
 
                 // Let's set the global var modelType to battle skeletons
-                modelType = K_MAGIC_SKELETON;
+                modelType = ModelType.K_MAGIC_SKELETON;
 
                 foreach (string itmMagicAnimation in lstbAnimationsPackFiles)
                 {
@@ -619,7 +774,7 @@ namespace KimeraCS
                     //  Load Battle Skeleton and Animations Pack files
                     if (File.Exists(strbSkeletonFullFileName))
                     {
-                        bSkeleton = new BattleSkeleton(strbSkeletonFullFileName, true);
+                        bSkeleton = UserPrompts.BattleSkeletonLoader(strbSkeletonFullFileName, true);
 
                         //  Interpolate Animation
                         if (SameBattleAnimNumBones(strbAnimationsPackFullFileName, bSkeleton))
@@ -715,6 +870,15 @@ namespace KimeraCS
             //    End If
             //    Hide
             //End Sub
+        }
+
+        private static bool IsLimitAnimation(string strbAnimationFileName)
+        {
+            foreach (STLimitsRegister itmLimit in lstBattleLimitsAnimations)
+                if (itmLimit.lstLimitsAnimations.Contains(strbAnimationFileName.ToUpper()))
+                    return true;
+
+            return false;
         }
 
         private void FrmInterpolateAll_FormClosing(object sender, FormClosingEventArgs e)

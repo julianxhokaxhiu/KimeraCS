@@ -1,42 +1,31 @@
-﻿using System;
+﻿using OpenTK.Graphics.OpenGL.Compatibility;
+using System;
 using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
 using System.Drawing;
-using System.Drawing.Imaging;
 using System.Drawing.Drawing2D;
 using System.IO;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows.Forms;
-
-using HDC = System.IntPtr;
+using OpenTK.Mathematics;
+using KimeraCS.Core;
 
 namespace KimeraCS
 {
-    using Defines;
-
     using static FrmSkeletonEditor;
 
-    using static FF7Skeleton;
-    using static FF7FieldSkeleton;
-    using static FF7FieldRSDResource;
     using static FF7BattleSkeleton;
-
+    using static FF7FieldRSDResource;
+    using static FF7FieldSkeleton;
     using static FF7PModel;
+    using static FF7Skeleton;
+    using static FileTools;
     using static Model_3DS;
-
-    using static ModelDrawing;
-
-    using static Lighting;
-
     using static UndoRedoPE;
     using static Utils;
-    using static FileTools;
-    using static OpenGL32;
-    using static User32;
-    using static GDI32;
+
+    using Rendering;
+    using static Rendering.Lighting;
+    using static Rendering.ModelDrawing;
 
     public partial class FrmPEditor : Form
     {
@@ -44,111 +33,107 @@ namespace KimeraCS
         readonly private FrmSkeletonEditor frmSkelEdit;
 
         // Const
-        private const int K_PAINT = 0;
-        private const int K_CUT_EDGE = 1;
-        private const int K_ERASE_POLY = 2;
-        private const int K_PICK_VERTEX = 3;
-        private const int K_MOVE_VERTEX = 8;
-        private const int K_ROTATE = 4;
-        private const int K_ZOOM = 5;
-        private const int K_PAN = 6;
-        private const int K_NEW_POLY = 7;
+        private enum EditMode
+        {
+            K_PAINT,
+            K_CUT_EDGE,
+            K_ERASE_POLY,
+            K_PICK_VERTEX,
+            K_ROTATE,
+            K_ZOOM,
+            K_PAN,
+            K_NEW_POLY,
+            K_MOVE_VERTEX
+        }
 
-        private const int K_LOAD = -1;
-        private const int K_MOVE = 0;
-        private const int K_CLICK = 1;
-        private const int K_CLICK_SHIFT = 2;
-
-
-        public const int K_MESH = 0;
-        public const int K_PCOLORS = 1;
-        public const int K_VCOLORS = 2;
-
-        public const int LETTER_SIZE = 5;
-        public const int LIGHT_STEPS = 10;
-
-
+        private enum Event
+        {
+            K_LOAD = -1,
+            K_MOVE = 0,
+            K_CLICK = 1,
+            K_CLICK_SHIFT = 2
+        }
+        private const int LIGHT_STEPS = 10;
         private const int F_BATTLELOCATION_SCALE = 10;
 
 
         // Vars
         public static PModel EditedPModel;
-        public uint[] tex_ids = new uint[1] { 0 };
+        public uint[] tex_ids = [0];
 
         public static int EditedBone, EditedBonePiece;
 
-        public static int drawMode;
+        private static Core.DrawMode drawMode;
 
-        public int primaryFunc, secondaryFunc, ternaryFunc;
+        private EditMode primaryFunc, secondaryFunc, ternaryFunc;
 
-        public Color[] vcolorsOriginal;
-        public Color[] pcolorsOriginal;
+        private Color[] vcolorsOriginal;
+        private Color[] pcolorsOriginal;
 
         public static float alphaPE, betaPE, gammaPE;
         public static float DISTPE;
         public static float panXPE, panYPE, panZPE;
 
-        public float planeA, planeB, planeC, planeD;
-        public float planeOriginalA, planeOriginalB, planeOriginalC, planeOriginalD;
-        public float oldAlphaPlane, oldBetaPlane, oldGammaPlane;
+        private float planeA, planeB, planeC, planeD;
+        private float planeOriginalA, planeOriginalB, planeOriginalC, planeOriginalD;
+        private float oldAlphaPlane, oldBetaPlane, oldGammaPlane;
 
-        public Point3D planeOriginalPoint = new Point3D();
-        public Point3D planePoint = new Point3D();
-        public Quaternion planeRotationQuat = new Quaternion();
-        public static double[] planeTransformation = new double[16];
+        public Vector3 planeOriginalPoint = new Vector3();
+        private Vector3 planePoint = new Vector3();
+        private Quaterniond planeRotationQuat = new Quaterniond();
+        private static double[] planeTransformation = new double[16];
 
-        public static Point3D planeOriginalPoint1 = new Point3D();
-        public static Point3D planeOriginalPoint2 = new Point3D();
-        public static Point3D planeOriginalPoint3 = new Point3D();
-        public static Point3D planeOriginalPoint4 = new Point3D();
+        private static Vector3 planeOriginalPoint1 = new Vector3();
+        private static Vector3 planeOriginalPoint2 = new Vector3();
+        private static Vector3 planeOriginalPoint3 = new Vector3();
+        private static Vector3 planeOriginalPoint4 = new Vector3();
 
         public static float rszXPE, rszYPE, rszZPE;
         public static float repXPE, repYPE, repZPE;
-        public float x_lastPE, y_lastPE;
-        public static int iLightX, iLightY, iLightZ;
+        private float x_lastPE, y_lastPE;
 
         // PEditor drawing main DoFunction vars
-        public static int VCountNewPoly;
-        public static ushort[] tmpVNewPoly = new ushort[3];
-        public static double dblPickedVertexZ;
+        private static int VCountNewPoly;
+        private static ushort[] tmpVNewPoly = new ushort[3];
+        private static double dblPickedVertexZ;
         List<int> lstPickedVertices = new List<int>();
         int[] lstAdjacentPolys;
         STIntVector[] lstAdjacentVerts;
         STIntVector[] lstAdjacentAdjacentPolys;
 
         public static bool loadedPModel;
-        public static bool bLoading;
+        private static bool bLoading;
         private bool pbMouseIsDownPE;
 
         public bool loadingModifiersQ;
-        public bool loadingColorModifiersQ;
+        private bool loadingColorModifiersQ;
         public static bool updateSkeletonEditorQ;
-        public bool controlPressedQ;
-        public int shiftPressedQ;
-        public bool DoNotAddPEStateQ;
+        private bool controlPressedQ;
+        private int shiftPressedQ;
+        private bool DoNotAddPEStateQ;
 
-        public static HDC panelEditorPModelDC;
-        public static HDC OGLContextPEditor;
+        public static nint panelEditorPModelDC;
+        public static nint OGLContextPEditor;
 
         // Palette
         public static List<Color> colorTable = new List<Color>();
         public static PairIB[] translationTablePolys;
         public static PairIB[] translationTableVertex;
-        public static int iSelectedColor, iBrightnessFactor;
+        private static int iSelectedColor, iBrightnessFactor;
         public static byte iThreshold;
-        public DirectBitmap bmpFullGradientPalette;
-        public bool bColorsChanged;  // -- (KimeraVB6 var "ModelDirty")
+        private DirectBitmap bmpFullGradientPalette;
+        private bool bColorsChanged;  // -- (KimeraVB6 var "ModelDirty")
 
         // Var for Group aspects
-        public static int SelectedGroup;
-        public static float rszGroupXPE, rszGroupYPE, rszGroupZPE;
-        public static float repGroupXPE, repGroupYPE, repGroupZPE;
+        private static int SelectedGroup;
+        private static float rszGroupXPE, rszGroupYPE, rszGroupZPE;
+        private static float repGroupXPE, repGroupYPE, repGroupZPE;
         public static float alphaGroupPE, betaGroupPE, gammaGroupPE;
-        public static float fBattleLocationGroupScale;
-        public static bool bGlobalChangeGroup;
+        private static float fBattleLocationGroupScale;
+        private static bool bGlobalChangeGroup;
 
         // GroupPropierties vars
-        public FrmGroupProperties frmGroupProp;
+        private FrmGroupProperties frmGroupProp;
 
 
         public FrmPEditor(FrmSkeletonEditor frmSkelEdit, PModel ModelIn)
@@ -164,23 +149,23 @@ namespace KimeraCS
 
         /////////////////////////////////////////////////////////////
         // OpenGL methods:
-        public void SetOGLEditorSettings()
+        private void SetOGLEditorSettings()
         {
-            glClearDepth(1.0f);
+            GL.ClearDepth(1.0f);
 
-            glEnable(GLCapability.GL_DEPTH_TEST);
-            glDepthFunc(GLFunc.GL_LEQUAL);
+            GL.Enable(EnableCap.DepthTest);
+            GL.DepthFunc(DepthFunction.Lequal);
 
-            SetBlendMode(BLEND_MODE.BLEND_NONE);
+            SetBlendMode(BlendMode.None);
 
-            glCullFace(GLFace.GL_FRONT);
-            glEnable(GLCapability.GL_CULL_FACE);
+            GL.CullFace(TriangleFace.Front);
+            GL.Enable(EnableCap.CullFace);
 
-            glEnable(GLCapability.GL_ALPHA_TEST);
-            glAlphaFunc(GLFunc.GL_GREATER, 0);
+            GL.Enable(EnableCap.AlphaTest);
+            GL.AlphaFunc(AlphaFunction.Greater, 0);
 
-            //glEnable(GLCapability.GL_BLEND);
-            //glBlendFunc(GLBlendFuncFactor.GL_SRC_ALPHA, GLBlendFuncFactor.GL_ONE_MINUS_SRC_ALPHA);
+            //GL.Enable(EnableCap.Blend);
+            //GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
 
         }
         /////////////////////////////////////////////////////////////
@@ -190,7 +175,7 @@ namespace KimeraCS
         // Create the ToolTip and associate with the Form container.
         readonly ToolTip toolTip1 = new ToolTip();
 
-        public void DefineToolTips()
+        private void DefineToolTips()
         {
             // Set up the delays for the ToolTip.
             toolTip1.AutoPopDelay = 1000;
@@ -333,7 +318,7 @@ namespace KimeraCS
 
         private void RbMesh_Click(object sender, EventArgs e)
         {
-            drawMode = 0;
+            drawMode = Core.DrawMode.K_MESH;
 
             rbMesh.Checked = true;
             rbPolygonColors.Checked = false;
@@ -344,7 +329,7 @@ namespace KimeraCS
 
         private void RbPolygonColors_Click(object sender, EventArgs e)
         {
-            drawMode = 1;
+            drawMode = Core.DrawMode.K_PCOLORS;
 
             rbMesh.Checked = false;
             rbPolygonColors.Checked = true;
@@ -355,7 +340,7 @@ namespace KimeraCS
 
         private void RbVertexColors_Click(object sender, EventArgs e)
         {
-            drawMode = 2;
+            drawMode = Core.DrawMode.K_VCOLORS;
 
             rbMesh.Checked = false;
             rbPolygonColors.Checked = false;
@@ -369,11 +354,11 @@ namespace KimeraCS
             {
                 pbMouseIsDownPE = true;
 
-                if (chkEnableLighting.Checked) glEnable(GLCapability.GL_LIGHTING);
+                if (chkEnableLighting.Checked) GL.Enable(EnableCap.Lighting);
 
-                //glClearColor(0.4f, 0.4f, 0.65f, 0);
-                glViewport(0, 0, panelEditorPModel.ClientRectangle.Width, panelEditorPModel.ClientRectangle.Height);
-                //glClear(GLBufferMask.GL_COLOR_BUFFER_BIT | GLBufferMask.GL_DEPTH_BUFFER_BIT);
+                //GL.ClearColor(0.4f, 0.4f, 0.65f, 0);
+                GL.Viewport(0, 0, panelEditorPModel.ClientRectangle.Width, panelEditorPModel.ClientRectangle.Height);
+                //GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
 
                 SetCameraPModel(EditedPModel, panXPE, panYPE, panZPE + DISTPE,
                                 alphaPE, betaPE, gammaPE, 1, 1, 1);
@@ -385,15 +370,15 @@ namespace KimeraCS
                 switch (e.Button)
                 {
                     case MouseButtons.Left:
-                        DoFunction(primaryFunc, K_CLICK + shiftPressedQ, e.X, e.Y);
+                        DoFunction(primaryFunc, Event.K_CLICK + shiftPressedQ, e.X, e.Y);
                         break;
 
                     case MouseButtons.Right:
-                        DoFunction(secondaryFunc, K_CLICK + shiftPressedQ, e.X, e.Y);
+                        DoFunction(secondaryFunc, Event.K_CLICK + shiftPressedQ, e.X, e.Y);
                         break;
 
                     case MouseButtons.Middle:
-                        DoFunction(ternaryFunc, K_CLICK + shiftPressedQ, e.X, e.Y);
+                        DoFunction(ternaryFunc, Event.K_CLICK + shiftPressedQ, e.X, e.Y);
                         break;
 
                 }
@@ -412,9 +397,9 @@ namespace KimeraCS
                 if (loadedPModel && e.Button != MouseButtons.None)
                 {
 
-                    glClearColor(0.4f, 0.4f, 0.65f, 0);
-                    glViewport(0, 0, panelEditorPModel.ClientRectangle.Width, panelEditorPModel.ClientRectangle.Height);
-                    glClear(GLBufferMask.GL_COLOR_BUFFER_BIT | GLBufferMask.GL_DEPTH_BUFFER_BIT);
+                    GL.ClearColor(0.4f, 0.4f, 0.65f, 0);
+                    GL.Viewport(0, 0, panelEditorPModel.ClientRectangle.Width, panelEditorPModel.ClientRectangle.Height);
+                    GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
 
                     SetCameraPModel(EditedPModel, panXPE, panYPE, panZPE + DISTPE,
                                     alphaPE, betaPE, gammaPE, 1, 1, 1);
@@ -428,15 +413,15 @@ namespace KimeraCS
                     switch (e.Button)
                     {
                         case MouseButtons.Left:
-                            DoFunction(primaryFunc, K_MOVE, e.X, e.Y);
+                            DoFunction(primaryFunc, Event.K_MOVE, e.X, e.Y);
                             break;
 
                         case MouseButtons.Right:
-                            DoFunction(secondaryFunc, K_MOVE, e.X, e.Y);
+                            DoFunction(secondaryFunc, Event.K_MOVE, e.X, e.Y);
                             break;
 
                         case MouseButtons.Middle:
-                            DoFunction(ternaryFunc, K_MOVE, e.X, e.Y);
+                            DoFunction(ternaryFunc, Event.K_MOVE, e.X, e.Y);
                             break;
 
                     }
@@ -455,15 +440,15 @@ namespace KimeraCS
 
             if (e.Button == MouseButtons.Left)
             {
-                if (primaryFunc == K_MOVE_VERTEX) 
-                        primaryFunc = K_PICK_VERTEX;
+                if (primaryFunc == EditMode.K_MOVE_VERTEX) 
+                        primaryFunc = EditMode.K_PICK_VERTEX;
                 else
-                    if (secondaryFunc == K_MOVE_VERTEX) 
-                            secondaryFunc = K_PICK_VERTEX;
+                    if (secondaryFunc == EditMode.K_MOVE_VERTEX) 
+                            secondaryFunc = EditMode.K_PICK_VERTEX;
             }
         }
 
-        public void PanelEditorPModel_MouseWheel(object sender, MouseEventArgs e)
+        private void PanelEditorPModel_MouseWheel(object sender, MouseEventArgs e)
         {
 
              if (controlPressedQ)
@@ -482,12 +467,12 @@ namespace KimeraCS
 
             if (loadedPModel)
             {
-                if (GetOGLContext() != OGLContextPEditor)
-                    SetOGLContext(panelEditorPModelDC, OGLContextPEditor);
+                panelEditorPModel.MakeCurrent();
+                GLRenderer.SetCurrentContext("PEditor");
 
                 SetOGLEditorSettings();
 
-                glViewport(0, 0, panelEditorPModel.ClientRectangle.Width,
+                GL.Viewport(0, 0, panelEditorPModel.ClientRectangle.Width,
                                  panelEditorPModel.ClientRectangle.Height);
                 ClearPanel();
                 //SetDefaultOGLRenderState();
@@ -501,11 +486,10 @@ namespace KimeraCS
                                                                              ref planeOriginalPoint3,
                                                                              ref planeOriginalPoint4);
 
-                if (chkShowAxes.Checked) DrawAxesPE(panelEditorPModel);
+                if (chkShowAxes.Checked) DrawAxesPE(panelEditorPModel, EditedPModel);
 
-                glFlush();
-                SwapBuffers(panelEditorPModelDC);
-
+                GL.Flush();
+                panelEditorPModel.SwapBuffers();
             }
         }
 
@@ -548,8 +532,8 @@ namespace KimeraCS
         private void NudAlphaPlane_ValueChanged(object sender, EventArgs e)
         {
             float fDiff;
-            Quaternion tmpQuat = new Quaternion();
-            Quaternion resQuat = new Quaternion();
+            Quaterniond tmpQuat = new Quaterniond();
+            Quaterniond resQuat = new Quaterniond();
 
             fDiff = (float)nudAlphaPlane.Value - oldAlphaPlane;
             oldAlphaPlane = (float)nudAlphaPlane.Value;
@@ -575,8 +559,8 @@ namespace KimeraCS
         private void NudBetaPlane_ValueChanged(object sender, EventArgs e)
         {
             float fDiff;
-            Quaternion tmpQuat = new Quaternion();
-            Quaternion resQuat = new Quaternion();
+            Quaterniond tmpQuat = new Quaterniond();
+            Quaterniond resQuat = new Quaterniond();
 
             fDiff = (float)nudBetaPlane.Value - oldBetaPlane;
             oldBetaPlane = (float)nudBetaPlane.Value;
@@ -601,19 +585,19 @@ namespace KimeraCS
 
         private void HsbLightX_ValueChanged(object sender, EventArgs e)
         {
-            iLightX = hsbLightX.Value;
+            PEditorLightX = hsbLightX.Value;
             PanelEditorPModel_Paint(null, null);
         }
 
         private void HsbLightY_ValueChanged(object sender, EventArgs e)
         {
-            iLightY = hsbLightY.Value;
+            PEditorLightY = hsbLightY.Value;
             PanelEditorPModel_Paint(null, null);
         }
 
         private void HsbLightZ_ValueChanged(object sender, EventArgs e)
         {
-            iLightZ = hsbLightZ.Value;
+            PEditorLightZ = hsbLightZ.Value;
             PanelEditorPModel_Paint(null, null);
         }
 
@@ -884,7 +868,7 @@ namespace KimeraCS
             hsbRepositionZ.Value = iRepositionZ;
         }
 
-        public void RotationModifiersChanged()
+        private void RotationModifiersChanged()
         {
             if (loadingModifiersQ) return;
 
@@ -1111,7 +1095,9 @@ namespace KimeraCS
             AddStateToBufferPE(this);
 
             VCountNewPoly = 0;
-            RemoveGroup(ref EditedPModel, lbGroups.SelectedIndex);
+            bool removeTextureCoords = UserPrompts.TextureCoordinateCheck(ref EditedPModel,
+                lbGroups.SelectedIndex);
+            RemoveGroup(ref EditedPModel, lbGroups.SelectedIndex, removeTextureCoords);
 
             KillUnusedVertices(ref EditedPModel);
 
@@ -1241,7 +1227,7 @@ namespace KimeraCS
             // Apply changes to the Skeleton in frmSkeletonEditor (fSkeleton, bSkeleton, fPModel)
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     FieldRSDResource tmpRSDResourceModel;
 
                     tmpRSDResourceModel = fSkeleton.bones[EditedBone].fRSDResources[EditedBonePiece];
@@ -1252,8 +1238,8 @@ namespace KimeraCS
 
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     PModel tmpPModel;
 
                     if (EditedBone == bSkeleton.nBones)
@@ -1271,10 +1257,10 @@ namespace KimeraCS
                     }
                     break;
 
-                case K_P_BATTLE_MODEL:
-                case K_P_FIELD_MODEL:
-                case K_P_MAGIC_MODEL:
-                case K_3DS_MODEL:
+                case ModelType.K_P_BATTLE_MODEL:
+                case ModelType.K_P_FIELD_MODEL:
+                case ModelType.K_P_MAGIC_MODEL:
+                case ModelType.K_3DS_MODEL:
                     fPModel = CopyPModel(EditedPModel);
                     CreateDListsFromPModel(ref fPModel);
 
@@ -1298,17 +1284,17 @@ namespace KimeraCS
         {
             if (e.Button == MouseButtons.Left)
             {
-                primaryFunc = K_PAINT;
+                primaryFunc = EditMode.K_PAINT;
             }
             else
             {
                 if (e.Button == MouseButtons.Right)
                 {
-                    secondaryFunc = K_PAINT;
+                    secondaryFunc = EditMode.K_PAINT;
                 }
                 else
                 {
-                    ternaryFunc = K_PAINT;
+                    ternaryFunc = EditMode.K_PAINT;
                 }
             }
 
@@ -1319,17 +1305,17 @@ namespace KimeraCS
         {
             if (e.Button == MouseButtons.Left)
             {
-                primaryFunc = K_CUT_EDGE;
+                primaryFunc = EditMode.K_CUT_EDGE;
             }
             else
             {
                 if (e.Button == MouseButtons.Right)
                 {
-                    secondaryFunc = K_CUT_EDGE;
+                    secondaryFunc = EditMode.K_CUT_EDGE;
                 }
                 else
                 {
-                    ternaryFunc = K_CUT_EDGE;
+                    ternaryFunc = EditMode.K_CUT_EDGE;
                 }
             }
 
@@ -1340,17 +1326,17 @@ namespace KimeraCS
         {
             if (e.Button == MouseButtons.Left)
             {
-                primaryFunc = K_ERASE_POLY;
+                primaryFunc = EditMode.K_ERASE_POLY;
             }
             else
             {
                 if (e.Button == MouseButtons.Right)
                 {
-                    secondaryFunc = K_ERASE_POLY;
+                    secondaryFunc = EditMode.K_ERASE_POLY;
                 }
                 else
                 {
-                    ternaryFunc = K_ERASE_POLY;
+                    ternaryFunc = EditMode.K_ERASE_POLY;
                 }
             }
 
@@ -1361,17 +1347,17 @@ namespace KimeraCS
         {
             if (e.Button == MouseButtons.Left)
             {
-                primaryFunc = K_PICK_VERTEX;
+                primaryFunc = EditMode.K_PICK_VERTEX;
             }
             else
             {
                 if (e.Button == MouseButtons.Right)
                 {
-                    secondaryFunc = K_PICK_VERTEX;
+                    secondaryFunc = EditMode.K_PICK_VERTEX;
                 }
                 else
                 {
-                    ternaryFunc = K_PICK_VERTEX;
+                    ternaryFunc = EditMode.K_PICK_VERTEX;
                 }
             }
 
@@ -1382,17 +1368,17 @@ namespace KimeraCS
         {
             if (e.Button == MouseButtons.Left)
             {
-                primaryFunc = K_ROTATE;
+                primaryFunc = EditMode.K_ROTATE;
             }
             else
             {
                 if (e.Button == MouseButtons.Right)
                 {
-                    secondaryFunc = K_ROTATE;
+                    secondaryFunc = EditMode.K_ROTATE;
                 }
                 else
                 {
-                    ternaryFunc = K_ROTATE;
+                    ternaryFunc = EditMode.K_ROTATE;
                 }
             }
 
@@ -1403,17 +1389,17 @@ namespace KimeraCS
         {
             if (e.Button == MouseButtons.Left)
             {
-                primaryFunc = K_ZOOM;
+                primaryFunc = EditMode.K_ZOOM;
             }
             else
             {
                 if (e.Button == MouseButtons.Right)
                 {
-                    secondaryFunc = K_ZOOM;
+                    secondaryFunc = EditMode.K_ZOOM;
                 }
                 else
                 {
-                    ternaryFunc = K_ZOOM;
+                    ternaryFunc = EditMode.K_ZOOM;
                 }
             }
 
@@ -1424,17 +1410,17 @@ namespace KimeraCS
         {
             if (e.Button == MouseButtons.Left)
             {
-                primaryFunc = K_PAN;
+                primaryFunc = EditMode.K_PAN;
             }
             else
             {
                 if (e.Button == MouseButtons.Right)
                 {
-                    secondaryFunc = K_PAN;
+                    secondaryFunc = EditMode.K_PAN;
                 }
                 else
                 {
-                    ternaryFunc = K_PAN;
+                    ternaryFunc = EditMode.K_PAN;
                 }
             }
 
@@ -1445,17 +1431,17 @@ namespace KimeraCS
         {
             if (e.Button == MouseButtons.Left)
             {
-                primaryFunc = K_NEW_POLY;
+                primaryFunc = EditMode.K_NEW_POLY;
             }
             else
             {
                 if (e.Button == MouseButtons.Right)
                 {
-                    secondaryFunc = K_NEW_POLY;
+                    secondaryFunc = EditMode.K_NEW_POLY;
                 }
                 else
                 {
-                    ternaryFunc = K_NEW_POLY;
+                    ternaryFunc = EditMode.K_NEW_POLY;
                 }
             }
 
@@ -1475,15 +1461,15 @@ namespace KimeraCS
             {
                 switch (modelType)
                 {
-                    case K_HRC_SKELETON:
+                    case ModelType.K_HRC_SKELETON:
                         openFile.FilterIndex = 1;
                         break;
 
-                    case K_AA_SKELETON:
+                    case ModelType.K_AA_SKELETON:
                         openFile.FilterIndex = 2;
                         break;
 
-                    case K_MAGIC_SKELETON:
+                    case ModelType.K_MAGIC_SKELETON:
                         openFile.FilterIndex = 3;
                         break;
                 }
@@ -1530,9 +1516,9 @@ namespace KimeraCS
                         }
                         else
                         {
-                            LoadPModel(ref EditedPModel, strGlobalPathPModelFolderPE,
-                                       Path.GetFileName(strGlobalPModelNamePE),
-                                       true);
+                            UserPrompts.PModelLoader(ref EditedPModel, strGlobalPathPModelFolderPE,
+                                                      Path.GetFileName(strGlobalPModelNamePE),
+                                                      true);
                         }
 
                         // Assign old filename to the PModel
@@ -1577,15 +1563,15 @@ namespace KimeraCS
             {
                 switch (modelType)
                 {
-                    case K_HRC_SKELETON:
+                    case ModelType.K_HRC_SKELETON:
                         openFile.FilterIndex = 1;
                         break;
 
-                    case K_AA_SKELETON:
+                    case ModelType.K_AA_SKELETON:
                         openFile.FilterIndex = 2;
                         break;
 
-                    case K_MAGIC_SKELETON:
+                    case ModelType.K_MAGIC_SKELETON:
                         openFile.FilterIndex = 3;
                         break;
                 }
@@ -1629,9 +1615,9 @@ namespace KimeraCS
                         }
                         else
                         {
-                            LoadPModel(ref GroupModel, strGlobalPathPModelFolderPE,
-                                       Path.GetFileName(strGlobalPModelNamePE),
-                                       false);
+                            UserPrompts.PModelLoader(ref GroupModel, strGlobalPathPModelFolderPE,
+                                                      Path.GetFileName(strGlobalPModelNamePE),
+                                                      false);
 
                         }                     
 
@@ -1716,15 +1702,15 @@ namespace KimeraCS
 
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     openFile.FilterIndex = 1;
                     break;
 
-                case K_AA_SKELETON:
+                case ModelType.K_AA_SKELETON:
                     openFile.FilterIndex = 2;
                     break;
 
-                case K_MAGIC_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
                     openFile.FilterIndex = 3;
                     break;
             }
@@ -1805,14 +1791,21 @@ namespace KimeraCS
 
         private void MakeModelSymmetricToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            List<Point3D> knownPlaneVPoints = new List<Point3D>();
+            List<Vector3> knownPlaneVPoints = new List<Vector3>();
 
             if (loadedPModel)
             {
                 AddStateToBufferPE(this);
 
                 CutPModelThroughPlane(ref EditedPModel, planeA, planeB, planeC, planeD, ref knownPlaneVPoints);
-                EraseHemisphereVertices(ref EditedPModel, planeA, planeB, planeC, planeD, false, ref knownPlaneVPoints);
+                bool removeTextureCoords = UserPrompts.TextureCoordinateCheck(ref EditedPModel);
+                int eraseResult = EraseHemisphereVertices(ref EditedPModel, planeA, planeB, planeC, planeD,
+                                                          false, ref knownPlaneVPoints, removeTextureCoords);
+                if (eraseResult > 1)
+                {
+                    MessageBox.Show("A .P Model must have at least one polygon. The last triangle was spared.",
+                                    "Information", MessageBoxButtons.OK);
+                }
                 DuplicateMirrorHemisphere(ref EditedPModel, planeA, planeB, planeC, planeD);
                 CheckModelConsistency(ref EditedPModel);
 
@@ -1821,7 +1814,7 @@ namespace KimeraCS
                 //if (chkEnableLighting.Checked) ComputeNormals(ref EditedPModel);
                 KillUnusedVertices(ref EditedPModel);
 
-                ApplyCurrentVCoordsPE(ref EditedPModel);
+                ApplyCurrentVCoordsPE(ref EditedPModel, repXPE, repYPE, repZPE, rszXPE, rszYPE, rszZPE);
 
                 ComputePColors(ref EditedPModel);
                 ComputeEdges(ref EditedPModel);
@@ -1856,7 +1849,8 @@ namespace KimeraCS
 
                 KillUnusedVertices(ref EditedPModel);
 
-                RepairGroups(ref EditedPModel);
+                bool removeTextureCoords = UserPrompts.TextureCoordinateCheck(ref EditedPModel);
+                RepairGroups(ref EditedPModel, removeTextureCoords);
                 FillGroupsList();
 
                 ComputeNormals(ref EditedPModel);
@@ -1865,7 +1859,7 @@ namespace KimeraCS
                 FillColorTable(EditedPModel, ref colorTable,
                                ref translationTableVertex, ref translationTablePolys, (byte)iThreshold);
 
-                DrawPalette(K_CLICK);
+                DrawPalette(Event.K_CLICK);
 
                 PanelEditorPModel_Paint(null, null);
             }
@@ -1894,8 +1888,9 @@ namespace KimeraCS
                 }
 
                 KillUnusedVertices(ref EditedPModel);
-                
-                RepairGroups(ref EditedPModel);
+
+                bool removeTextureCoords = UserPrompts.TextureCoordinateCheck(ref EditedPModel);
+                RepairGroups(ref EditedPModel, removeTextureCoords);
                 FillGroupsList();
 
                 ComputeNormals(ref EditedPModel);
@@ -1904,7 +1899,7 @@ namespace KimeraCS
                 FillColorTable(EditedPModel, ref colorTable,
                                ref translationTableVertex, ref translationTablePolys, (byte)iThreshold);
 
-                DrawPalette(K_CLICK);
+                DrawPalette(Event.K_CLICK);
 
                 PanelEditorPModel_Paint(null, null);
             }
@@ -1965,7 +1960,7 @@ namespace KimeraCS
                     killPrecalculatedLightningToolStripMenuItem.Enabled = true;
                 }
 
-                DrawPalette(K_CLICK);
+                DrawPalette(Event.K_CLICK);
                 bColorsChanged = false;
             }
         }
@@ -2026,7 +2021,7 @@ namespace KimeraCS
 
         private void PbPalette_Paint(object sender, PaintEventArgs e)
         {
-            DrawPalette(K_CLICK);
+            DrawPalette(Event.K_CLICK);
         }
 
         private void PbPalette_MouseDown(object sender, MouseEventArgs e)
@@ -2087,7 +2082,7 @@ namespace KimeraCS
                 txtSelectedColorG.Text = hsbSelectedColorG.Value.ToString();
                 txtSelectedColorB.Text = hsbSelectedColorB.Value.ToString();
 
-                DrawPalette(K_CLICK);
+                DrawPalette(Event.K_CLICK);
 
                 loadingColorModifiersQ = false;
             }
@@ -2155,7 +2150,7 @@ namespace KimeraCS
                 txtSelectedColorG.Text = hsbSelectedColorG.Value.ToString();
                 txtSelectedColorB.Text = hsbSelectedColorB.Value.ToString();
 
-                DrawPalette(K_MOVE);
+                DrawPalette(Event.K_MOVE);
 
                 loadingColorModifiersQ = false;
             }
@@ -2189,7 +2184,7 @@ namespace KimeraCS
             }
 
             txtSelectedColorR.Text = hsbSelectedColorR.Value.ToString();
-            DrawPalette(K_MOVE);
+            DrawPalette(Event.K_MOVE);
         }
 
         private void HsbSelectedColorG_ValueChanged(object sender, EventArgs e)
@@ -2220,7 +2215,7 @@ namespace KimeraCS
             }
 
             txtSelectedColorG.Text = hsbSelectedColorG.Value.ToString();
-            DrawPalette(K_MOVE);
+            DrawPalette(Event.K_MOVE);
         }
 
         private void HsbSelectedColorB_ValueChanged(object sender, EventArgs e)
@@ -2251,7 +2246,7 @@ namespace KimeraCS
             }
 
             txtSelectedColorB.Text = hsbSelectedColorB.Value.ToString();
-            DrawPalette(K_MOVE);
+            DrawPalette(Event.K_MOVE);
         }
 
         private void HsbThresholdSlider_ValueChanged(object sender, EventArgs e)
@@ -2405,7 +2400,7 @@ namespace KimeraCS
             }
         }
 
-        public void UpdateColorValues()
+        private void UpdateColorValues()
         {
             loadingColorModifiersQ = true;
 
@@ -2452,7 +2447,8 @@ namespace KimeraCS
         {
             if (EditedPModel.Header.numGroups > 1)
             {
-                MergeGroupsIntoOne(EditedPModel, out EditedPModel, true);
+                bool removeTextureCoords = UserPrompts.TextureCoordinateCheck(ref EditedPModel);
+                MergeGroupsIntoOne(EditedPModel, out EditedPModel, true, removeTextureCoords);
                 ComputeBoundingBox(ref EditedPModel);
 
                 FillGroupsList();
@@ -2465,7 +2461,8 @@ namespace KimeraCS
         {
             if (EditedPModel.Header.numGroups > 1)
             {
-                MergeGroupsIntoOne(EditedPModel, out EditedPModel, false);
+                bool removeTextureCoords = UserPrompts.TextureCoordinateCheck(ref EditedPModel);
+                MergeGroupsIntoOne(EditedPModel, out EditedPModel, false, removeTextureCoords);
                 ComputeBoundingBox(ref EditedPModel);
 
                 FillGroupsList();
@@ -2483,7 +2480,7 @@ namespace KimeraCS
 
         private void CutModelToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            List<Point3D> knownPlaneVPoints = new List<Point3D>();
+            List<Vector3> knownPlaneVPoints = new List<Vector3>();
 
             if (loadedPModel)
             {
@@ -2494,7 +2491,7 @@ namespace KimeraCS
                 //if (chkEnableLighting.Checked) ComputeNormals(ref EditedPModel);
                 KillUnusedVertices(ref EditedPModel);
 
-                ApplyCurrentVCoordsPE(ref EditedPModel);
+                ApplyCurrentVCoordsPE(ref EditedPModel, repXPE, repYPE, repZPE, rszXPE, rszYPE, rszZPE);
 
                 ComputePColors(ref EditedPModel);
                 ComputeEdges(ref EditedPModel);
@@ -2508,21 +2505,28 @@ namespace KimeraCS
 
         private void EraseLowerEmisphereToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            List<Point3D> knownPlaneVPoints = new List<Point3D>();
+            List<Vector3> knownPlaneVPoints = new List<Vector3>();
 
             if (loadedPModel)
             {
                 AddStateToBufferPE(this);
 
                 CutPModelThroughPlane(ref EditedPModel, planeA, planeB, planeC, planeD, ref knownPlaneVPoints);
-                EraseHemisphereVertices(ref EditedPModel, planeA, planeB, planeC, planeD, false, ref knownPlaneVPoints);
+                bool removeTextureCoords = UserPrompts.TextureCoordinateCheck(ref EditedPModel);
+                int eraseResult = EraseHemisphereVertices(ref EditedPModel, planeA, planeB, planeC, planeD,
+                                  false, ref knownPlaneVPoints, removeTextureCoords);
+                if (eraseResult > 1)
+                {
+                    MessageBox.Show("A .P Model must have at least one polygon. The last triangle was spared.",
+                                    "Information", MessageBoxButtons.OK);
+                }
 
                 FillGroupsList();
 
                 //if (chkEnableLighting.Checked) ComputeNormals(ref EditedPModel);
                 KillUnusedVertices(ref EditedPModel);
 
-                ApplyCurrentVCoordsPE(ref EditedPModel);
+                ApplyCurrentVCoordsPE(ref EditedPModel, repXPE, repYPE, repZPE, rszXPE, rszYPE, rszZPE);
 
                 ComputePColors(ref EditedPModel);
                 ComputeEdges(ref EditedPModel);
@@ -2580,9 +2584,13 @@ namespace KimeraCS
             if (bmpFullGradientPalette != null) bmpFullGradientPalette.Dispose();
             DestroyPModelResources(ref EditedPModel);
 
-            DisableOpenGL(OGLContextPEditor);
+            // Shutdown modern renderer for this context
+            panelEditorPModel.MakeCurrent();
+            GLRenderer.SetCurrentContext("PEditor");
+            GLRenderer.Shutdown();
+
+            // GLControl handles its own cleanup
             if (frmGroupProp != null) frmGroupProp.Dispose();
-            this.Dispose();
 
             // Change sliders status
             frmSkelEdit.ChangeGroupBoxesStatusPEditor(true);
@@ -2705,14 +2713,19 @@ namespace KimeraCS
 
         /////////////////////////////////////////////////////////////
         // Local methods:
-        public void InitializeLoadPEditor()
+        private void InitializeLoadPEditor()
         {
-            //  Get HDC for picturebox
-            panelEditorPModelDC = GetDC(panelEditorPModel.Handle);
-            OGLContextPEditor = CreateOGLContext(panelEditorPModelDC);
+            // GLControl handles context creation internally
+            panelEditorPModel.MakeCurrent();
 
-            // Initialize OpenGL Context;
-            //SetOGLEditorSettings();
+            // Set context ID for GLRenderer (each GL context needs separate resources)
+            GLRenderer.SetCurrentContext("PEditor");
+
+            // Load GL extension functions (needed for legacy P/Invoke calls)
+            //GLExt.Load_Extensions();
+
+            // Initialize modern renderer for this context
+            GLRenderer.Initialize();
 
             loadedPModel = false;
 
@@ -2732,14 +2745,14 @@ namespace KimeraCS
             hsbLightZ.Minimum = -LIGHT_STEPS;
 
             // Select Vertex colors draw mode by default
-            drawMode = 2;
+            drawMode = Core.DrawMode.K_VCOLORS;
             rbVertexColors.PerformClick();
 
             chkEnableLighting.Checked = false;
 
-            primaryFunc = K_ROTATE;
-            secondaryFunc = K_ZOOM;
-            ternaryFunc = K_PAN;
+            primaryFunc = EditMode.K_ROTATE;
+            secondaryFunc = EditMode.K_ZOOM;
+            ternaryFunc = EditMode.K_PAN;
             SetFunctionButtonColors();
 
             // Adding MouseWheel feature to panelEditorPModel_MouseWheel PictureBox
@@ -2772,10 +2785,10 @@ namespace KimeraCS
             ResetPlane();
         }
 
-        public void InitializeEditorPModelDataControls()
+        private void InitializeEditorPModelDataControls()
         {
-            Point3D p_min = new Point3D();
-            Point3D p_max = new Point3D();
+            Vector3 p_min = new Vector3();
+            Vector3 p_max = new Vector3();
 
             //rszXPE = 1;
             //rszYPE = 1;
@@ -2814,9 +2827,9 @@ namespace KimeraCS
             hsbLightX.Value = 0;
             hsbLightY.Value = 1;
             hsbLightZ.Value = 0;
-            iLightX = 0;
-            iLightY = 1;
-            iLightZ = 0;
+            PEditorLightX = 0;
+            PEditorLightY = 1;
+            PEditorLightZ = 0;
 
             // Load modifiers
             loadingModifiersQ = true;
@@ -2874,7 +2887,7 @@ namespace KimeraCS
             bmpFullGradientPalette = new DirectBitmap(pbPalette.ClientRectangle.Width, pbPalette.ClientRectangle.Height);
 
             chkPaletteMode.Checked = false;
-            DrawPalette(K_LOAD);
+            DrawPalette(Event.K_LOAD);
 
             // Draw palette in pbPalette picturebox
             iSelectedColor = -1;
@@ -2908,10 +2921,10 @@ namespace KimeraCS
             }
         }
 
-        public void ResetCameraPE()
+        private void ResetCameraPE()
         {
-            Point3D p_min = new Point3D();
-            Point3D p_max = new Point3D();
+            Vector3 p_min = new Vector3();
+            Vector3 p_max = new Vector3();
 
             if (loadedPModel)
             {
@@ -2928,14 +2941,14 @@ namespace KimeraCS
             }
         }
 
-        public void ComputeCurrentEquations()
+        private void ComputeCurrentEquations()
         {
-            Point3D normal = new Point3D();
-            Point3D tmpNormal = new Point3D(planeOriginalA, planeOriginalB, planeOriginalC);
+            Vector3 normal = new Vector3();
+            Vector3 tmpNormal = new Vector3(planeOriginalA, planeOriginalB, planeOriginalC);
 
-            planePoint.x = (float)planeTransformation[12];
-            planePoint.y = (float)planeTransformation[13];
-            planePoint.z = (float)planeTransformation[14];
+            planePoint.X = (float)planeTransformation[12];
+            planePoint.Y = (float)planeTransformation[13];
+            planePoint.Z = (float)planeTransformation[14];
 
             planeTransformation[12] = 0;
             planeTransformation[13] = 0;
@@ -2944,18 +2957,18 @@ namespace KimeraCS
             MultiplyPoint3DByOGLMatrix(planeTransformation, tmpNormal, ref normal);
             normal = Normalize(normal);
 
-            planeA = normal.x;
-            planeB = normal.y;
-            planeC = normal.z;
+            planeA = normal.X;
+            planeB = normal.Y;
+            planeC = normal.Z;
 
-            planeTransformation[12] = planePoint.x;
-            planeTransformation[13] = planePoint.y;
-            planeTransformation[14] = planePoint.z;
+            planeTransformation[12] = planePoint.X;
+            planeTransformation[13] = planePoint.Y;
+            planeTransformation[14] = planePoint.Z;
 
-            planeD = -planeA * planePoint.x - planeB * planePoint.y - planeC * planePoint.z;
+            planeD = -planeA * planePoint.X - planeB * planePoint.Y - planeC * planePoint.Z;
         }
 
-        public void ResetPlane()
+        private void ResetPlane()
         {
             nudAlphaPlane.Value = 0;
             nudBetaPlane.Value = 0;
@@ -2973,40 +2986,40 @@ namespace KimeraCS
             planeC = planeOriginalC = 1;
             planeD = planeOriginalD = 0;
 
-            planeOriginalPoint.x = 0;
-            planeOriginalPoint.y = 0;
-            planeOriginalPoint.z = 0;
+            planeOriginalPoint.X = 0;
+            planeOriginalPoint.Y = 0;
+            planeOriginalPoint.Z = 0;
 
-            planeRotationQuat.x = 0;
-            planeRotationQuat.y = 0;
-            planeRotationQuat.z = 0;
-            planeRotationQuat.w = 1;
+            planeRotationQuat.X = 0;
+            planeRotationQuat.Y = 0;
+            planeRotationQuat.Z = 0;
+            planeRotationQuat.W = 1;
 
             BuildMatrixFromQuaternion(planeRotationQuat, ref planeTransformation);
 
-            planeOriginalPoint1.x = EditedPModel.diameter;
-            planeOriginalPoint1.y = EditedPModel.diameter;
-            planeOriginalPoint1.z = 0;
+            planeOriginalPoint1.X = EditedPModel.diameter;
+            planeOriginalPoint1.Y = EditedPModel.diameter;
+            planeOriginalPoint1.Z = 0;
 
-            planeOriginalPoint2.x = -EditedPModel.diameter;
-            planeOriginalPoint2.y = EditedPModel.diameter;
-            planeOriginalPoint2.z = 0;
+            planeOriginalPoint2.X = -EditedPModel.diameter;
+            planeOriginalPoint2.Y = EditedPModel.diameter;
+            planeOriginalPoint2.Z = 0;
 
-            planeOriginalPoint3.x = -EditedPModel.diameter;
-            planeOriginalPoint3.y = -EditedPModel.diameter;
-            planeOriginalPoint3.z = 0;
+            planeOriginalPoint3.X = -EditedPModel.diameter;
+            planeOriginalPoint3.Y = -EditedPModel.diameter;
+            planeOriginalPoint3.Z = 0;
 
-            planeOriginalPoint4.x = EditedPModel.diameter;
-            planeOriginalPoint4.y = -EditedPModel.diameter;
-            planeOriginalPoint4.z = 0;
+            planeOriginalPoint4.X = EditedPModel.diameter;
+            planeOriginalPoint4.Y = -EditedPModel.diameter;
+            planeOriginalPoint4.Z = 0;
 
             ComputeCurrentEquations();
         }
 
-        public void CommitContextualizedPChanges(bool bDNormals)
+        private void CommitContextualizedPChanges(bool bDNormals)
         {
-            Point3D p_min = new Point3D();
-            Point3D p_max = new Point3D();
+            Vector3 p_min = new Vector3();
+            Vector3 p_max = new Vector3();
 
             float tmpDist, modelDiameterNormalized;
 
@@ -3016,47 +3029,47 @@ namespace KimeraCS
                                    EditedPModel.rotationQuaternion,
                                    rszXPE, rszYPE, rszZPE);
 
-            glMatrixMode(GLMatrixModeList.GL_MODELVIEW);
-            glPushMatrix();
+            GL.MatrixMode(MatrixMode.Modelview);
+            GL.PushMatrix();
 
             ComputeCurrentBoundingBox(ref EditedPModel);
             ComputePModelBoundingBox(EditedPModel, ref p_min, ref p_max);
             tmpDist = -2 * ComputeSceneRadius(p_min, p_max);
-            
+
             if (chkEnableLighting.Checked)
             {
-                glViewport(0, 0, panelEditorPModel.ClientRectangle.Width, panelEditorPModel.ClientRectangle.Height);
-                glClear(GLBufferMask.GL_COLOR_BUFFER_BIT | GLBufferMask.GL_DEPTH_BUFFER_BIT);
+                GL.Viewport(0, 0, panelEditorPModel.ClientRectangle.Width, panelEditorPModel.ClientRectangle.Height);
+                GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
 
                 SetCameraAroundModelQuat(ref p_min, ref p_max, repXPE, repYPE, repZPE + tmpDist,
                                          EditedPModel.rotationQuaternion,
                                          rszXPE, rszYPE, rszZPE);
 
-                glDisable(GLCapability.GL_LIGHT0);
-                glDisable(GLCapability.GL_LIGHT1);
-                glDisable(GLCapability.GL_LIGHT2);
-                glDisable(GLCapability.GL_LIGHT3);
+                GL.Disable(EnableCap.Light0);
+                GL.Disable(EnableCap.Light1);
+                GL.Disable(EnableCap.Light2);
+                GL.Disable(EnableCap.Light3);
 
                 //ComputePModelBoundingBox(EditedPModel, ref p_min, ref p_max);
                 modelDiameterNormalized = (-2 * ComputeSceneRadius(p_min, p_max)) / LIGHT_STEPS;
 
-                SetLighting(GLCapability.GL_LIGHT0, modelDiameterNormalized * hsbLightX.Value,
-                                                    modelDiameterNormalized * hsbLightY.Value,
-                                                    modelDiameterNormalized * hsbLightZ.Value,
-                                                    1, 1, 1, false);
+                SetLighting(LightName.Light0, modelDiameterNormalized * hsbLightX.Value,
+                                              modelDiameterNormalized * hsbLightY.Value,
+                                              modelDiameterNormalized * hsbLightZ.Value,
+                                              1, 1, 1, false);
 
                 ApplyCurrentVColors(ref EditedPModel);
             }
 
-            glMatrixMode(GLMatrixModeList.GL_MODELVIEW);
-            glPopMatrix();
+            GL.MatrixMode(MatrixMode.Modelview);
+            GL.PopMatrix();
 
             SetCameraModelViewQuat(repXPE, repYPE, repZPE,
                                    EditedPModel.rotationQuaternion,
                                    rszXPE, rszYPE, rszZPE);
 
 
-            ApplyPChangesPE(ref EditedPModel, bDNormals);
+            ApplyPChangesPE(ref EditedPModel, bDNormals, repXPE, repYPE, repZPE, rszXPE, rszYPE, rszZPE);
 
             loadingModifiersQ = true;
             hsbResizeX.Value = 100;
@@ -3079,10 +3092,10 @@ namespace KimeraCS
             txtRotateBeta.Text = "0";
             txtRotateGamma.Text = "0";
 
-            EditedPModel.rotationQuaternion.x = 0;
-            EditedPModel.rotationQuaternion.y = 0;
-            EditedPModel.rotationQuaternion.z = 0;
-            EditedPModel.rotationQuaternion.w = 1;
+            EditedPModel.rotationQuaternion.X = 0;
+            EditedPModel.rotationQuaternion.Y = 0;
+            EditedPModel.rotationQuaternion.Z = 0;
+            EditedPModel.rotationQuaternion.W = 1;
 
             rszXPE = 1;
             rszYPE = 1;
@@ -3114,7 +3127,7 @@ namespace KimeraCS
             PbPalette_Paint(null, null);
         }
 
-        public void SetFunctionButtonColors()
+        private void SetFunctionButtonColors()
         {
             SetPaintButtonColor();
             SetCutEdgeButtonColor();
@@ -3126,23 +3139,23 @@ namespace KimeraCS
             SetNewPolyButtonColor();
         }
 
-        public void SetPaintButtonColor()
+        private void SetPaintButtonColor()
         {
-            if (primaryFunc == K_PAINT)
+            if (primaryFunc == EditMode.K_PAINT)
             {
                 rbPaintPolygon.BackColor = Color.LightCoral;
                 rbPolygonColors.PerformClick();
             }
             else
             {
-                if (secondaryFunc == K_PAINT)
+                if (secondaryFunc == EditMode.K_PAINT)
                 {
                     rbPaintPolygon.BackColor = Color.PowderBlue;
                     rbPolygonColors.PerformClick();
                 }                   
                 else
                 {
-                    if (ternaryFunc == K_PAINT)
+                    if (ternaryFunc == EditMode.K_PAINT)
                     {
                         rbPaintPolygon.BackColor = Color.MediumAquamarine;
                         rbPolygonColors.PerformClick();
@@ -3153,23 +3166,23 @@ namespace KimeraCS
             }                 
         }
 
-        public void SetCutEdgeButtonColor()
+        private void SetCutEdgeButtonColor()
         {
-            if (primaryFunc == K_CUT_EDGE)
+            if (primaryFunc == EditMode.K_CUT_EDGE)
             {
                 rbCutEdge.BackColor = Color.LightCoral;
                 rbPolygonColors.PerformClick();
             }
             else
             {
-                if (secondaryFunc == K_CUT_EDGE)
+                if (secondaryFunc == EditMode.K_CUT_EDGE)
                 {
                     rbCutEdge.BackColor = Color.PowderBlue;
                     rbPolygonColors.PerformClick();
                 }
                 else
                 {
-                    if (ternaryFunc == K_CUT_EDGE)
+                    if (ternaryFunc == EditMode.K_CUT_EDGE)
                     {
                         rbCutEdge.BackColor = Color.MediumAquamarine;
                         rbPolygonColors.PerformClick();
@@ -3180,23 +3193,23 @@ namespace KimeraCS
             }
         }
 
-        public void SetEraseButtonColor()
+        private void SetEraseButtonColor()
         {
-            if (primaryFunc == K_ERASE_POLY)
+            if (primaryFunc == EditMode.K_ERASE_POLY)
             {
                 rbErasePolygon.BackColor = Color.LightCoral;
                 rbPolygonColors.PerformClick();
             }
             else
             {
-                if (secondaryFunc == K_ERASE_POLY)
+                if (secondaryFunc == EditMode.K_ERASE_POLY)
                 {
                     rbErasePolygon.BackColor = Color.PowderBlue;
                     rbPolygonColors.PerformClick();
                 }
                 else
                 {
-                    if (ternaryFunc == K_ERASE_POLY)
+                    if (ternaryFunc == EditMode.K_ERASE_POLY)
                     {
                         rbErasePolygon.BackColor = Color.MediumAquamarine;
                         rbPolygonColors.PerformClick();
@@ -3207,23 +3220,23 @@ namespace KimeraCS
             }
         }
 
-        public void SetPickVertexButtonColor()
+        private void SetPickVertexButtonColor()
         {
-            if (primaryFunc == K_PICK_VERTEX)
+            if (primaryFunc == EditMode.K_PICK_VERTEX)
             {
                 rbMoveVertex.BackColor = Color.LightCoral;
                 rbPolygonColors.PerformClick();
             }
             else
             {
-                if (secondaryFunc == K_PICK_VERTEX)
+                if (secondaryFunc == EditMode.K_PICK_VERTEX)
                 {
                     rbMoveVertex.BackColor = Color.PowderBlue;
                     rbPolygonColors.PerformClick();
                 }
                 else
                 {
-                    if (ternaryFunc == K_PICK_VERTEX)
+                    if (ternaryFunc == EditMode.K_PICK_VERTEX)
                     {
                         rbMoveVertex.BackColor = Color.MediumAquamarine;
                         rbPolygonColors.PerformClick();
@@ -3234,19 +3247,19 @@ namespace KimeraCS
             }
         }
 
-        public void SetRotateButtonColor()
+        private void SetRotateButtonColor()
         {
-            if (primaryFunc == K_ROTATE)
+            if (primaryFunc == EditMode.K_ROTATE)
             {
                 rbFreeRotate.BackColor = Color.LightCoral;
             }
             else
             {
-                if (secondaryFunc == K_ROTATE)
+                if (secondaryFunc == EditMode.K_ROTATE)
                     rbFreeRotate.BackColor = Color.PowderBlue;
                 else
                 {
-                    if (ternaryFunc == K_ROTATE)
+                    if (ternaryFunc == EditMode.K_ROTATE)
                         rbFreeRotate.BackColor = Color.MediumAquamarine;
                     else
                         rbFreeRotate.BackColor = Color.Transparent;
@@ -3254,19 +3267,19 @@ namespace KimeraCS
             }
         }
 
-        public void SetZoomButtonColor()
+        private void SetZoomButtonColor()
         {
-            if (primaryFunc == K_ZOOM)
+            if (primaryFunc == EditMode.K_ZOOM)
             {
                 rbZoomInOut.BackColor = Color.LightCoral;
             }
             else
             {
-                if (secondaryFunc == K_ZOOM)
+                if (secondaryFunc == EditMode.K_ZOOM)
                     rbZoomInOut.BackColor = Color.PowderBlue;
                 else
                 {
-                    if (ternaryFunc == K_ZOOM)
+                    if (ternaryFunc == EditMode.K_ZOOM)
                         rbZoomInOut.BackColor = Color.MediumAquamarine;
                     else
                         rbZoomInOut.BackColor = Color.Transparent;
@@ -3274,19 +3287,19 @@ namespace KimeraCS
             }
         }
 
-        public void SetPanButtonColor()
+        private void SetPanButtonColor()
         {
-            if (primaryFunc == K_PAN)
+            if (primaryFunc == EditMode.K_PAN)
             {
                 rbPanning.BackColor = Color.LightCoral;
             }
             else
             {
-                if (secondaryFunc == K_PAN)
+                if (secondaryFunc == EditMode.K_PAN)
                     rbPanning.BackColor = Color.PowderBlue;
                 else
                 {
-                    if (ternaryFunc == K_PAN)
+                    if (ternaryFunc == EditMode.K_PAN)
                         rbPanning.BackColor = Color.MediumAquamarine;
                     else
                         rbPanning.BackColor = Color.Transparent;
@@ -3294,23 +3307,23 @@ namespace KimeraCS
             }
         }
 
-        public void SetNewPolyButtonColor()
+        private void SetNewPolyButtonColor()
         {
-            if (primaryFunc == K_NEW_POLY)
+            if (primaryFunc == EditMode.K_NEW_POLY)
             {
                 rbNewPolygon.BackColor = Color.LightCoral;
                 rbPolygonColors.PerformClick();
             }
             else
             {
-                if (secondaryFunc == K_NEW_POLY)
+                if (secondaryFunc == EditMode.K_NEW_POLY)
                 {
                     rbNewPolygon.BackColor = Color.PowderBlue;
                     rbPolygonColors.PerformClick();
                 }
                 else
                 {
-                    if (ternaryFunc == K_NEW_POLY)
+                    if (ternaryFunc == EditMode.K_NEW_POLY)
                     {
                         rbNewPolygon.BackColor = Color.MediumAquamarine;
                         rbPolygonColors.PerformClick();
@@ -3321,7 +3334,7 @@ namespace KimeraCS
             }
         }
 
-        public void DrawPalette(int iEvent)
+        private void DrawPalette(Event iEvent)
         {
             int iColorCounter, x, y, numRow, numCol, szColorRowsHeight, szColorColsWidth, numColorRows, numColorCols;
             //float numColorsFactor;
@@ -3417,7 +3430,7 @@ namespace KimeraCS
             {
                 for (x = 0; x < pbPalette.ClientRectangle.Width; x++)
                 {
-                    if (iEvent == K_LOAD)
+                    if (iEvent == Event.K_LOAD)
                     { 
                         for (y = 0; y < pbPalette.ClientRectangle.Height - 16; y++)
                         {
@@ -3442,20 +3455,20 @@ namespace KimeraCS
                 }
 
                 if (bmpFullPalette != null) bmpFullPalette.Dispose();
-                bmpFullPalette.Bitmap = bmpFullGradientPalette.Bitmap.Clone(new Rectangle(0, 0, 
-                                                                                          bmpFullGradientPalette.Width, 
+                bmpFullPalette.Bitmap = bmpFullGradientPalette.Bitmap.Clone(new Rectangle(0, 0,
+                                                                                          bmpFullGradientPalette.Width,
                                                                                           bmpFullGradientPalette.Height),
-                                                                            PixelFormat.Format32bppRgb);
+                                                                            System.Drawing.Imaging.PixelFormat.Format32bppRgb);
             }
 
             if (pbPalette.Image != null) pbPalette.Image.Dispose();
             pbPalette.Image = bmpFullPalette.Bitmap.Clone(new Rectangle(0, 0,
                                                                         pbPalette.ClientRectangle.Width,
                                                                         pbPalette.ClientRectangle.Height),
-                                                          PixelFormat.Format32bppRgb);
+                                                          System.Drawing.Imaging.PixelFormat.Format32bppRgb);
         }
 
-        public void ChangeGroupStatus(bool bChangeGroup)
+        private void ChangeGroupStatus(bool bChangeGroup)
         {
             if (bChangeGroup)
             {
@@ -3517,11 +3530,11 @@ namespace KimeraCS
         }
 
         // ORIGINAL BACKUP COPY KIMERAVB6
-        //public void DrawPalette(int iEvent)
+        //private void DrawPalette(int iEvent)
         //{
         //    int i, x, y, x0, y0;           
         //    uint col;
-        //    HDC hBrush, hNewBrush, hOldBrush, hPen, hOldPen;
+        //    nint hBrush, hNewBrush, hOldBrush, hPen, hOldPen;
         //    float sRows, fBrightness;
         //    LOGBRUSH lbNewBrush;
 
@@ -3625,41 +3638,41 @@ namespace KimeraCS
 
         ////////////////////////////////////////////////////////////
         //  Main DoFunction procedure
-        public void DoFunction(int nFunc, int iEvent, int x, int y)
+        private void DoFunction(EditMode nFunc, Event iEvent, int x, int y)
         {
-            Point3D tmpPoint3D = new Point3D();
-            Point3D tmpPoint3D_2 = new Point3D();
+            Vector3 tmpPoint3D = new Vector3();
+            Vector3 tmpPoint3D_2 = new Vector3();
             Color tmpColor;
             float fLocalAlpha = 0;
 
-            Point3D p1;
-            Point3D p2;
-            Point2D tc1 = new Point2D();
-            Point2D tc2 = new Point2D();
+            Vector3 p1;
+            Vector3 p2;
+            Vector2 tc1 = new Vector2();
+            Vector2 tc2 = new Vector2();
 
-            Point3D intersectionPoint;
-            Point2D intersectionTexCoord;
+            Vector3 intersectionPoint;
+            Vector2 intersectionTexCoord;
 
             int vi1, vi2; 
             int iGroupIdx, tmpGroupIdx, iPolyIdx, iVertIdx, iEdgeIdx;
 
             switch (nFunc)
             {
-                case K_PAINT:
+                case EditMode.K_PAINT:
                     //  Change polygon color/get polygon color
-                    if (iEvent >= K_CLICK)
+                    if (iEvent >= Event.K_CLICK)
                     {
                         //iPolyIdx = GetClosestPolygon(EditedPModel, x, y, DISTPE, panelEditorPModel);
-                        iPolyIdx = GetClosestPolygon(EditedPModel, x, y);
+                        iPolyIdx = GetClosestPolygon(EditedPModel, x, y, panXPE, panYPE, panZPE, DISTPE, alphaPE, betaPE, gammaPE);
 
                         if (iPolyIdx > -1)
                         {
-                            if (iEvent != K_CLICK_SHIFT)
+                            if (iEvent != Event.K_CLICK_SHIFT)
                                 AddStateToBufferPE(this);
 
                             if (chkPaletteMode.Checked)
                             {
-                                if (iEvent == K_CLICK_SHIFT)
+                                if (iEvent == Event.K_CLICK_SHIFT)
                                 {
                                     iSelectedColor = 
                                         translationTableVertex[EditedPModel.Polys[iPolyIdx].Verts[0] +
@@ -3694,7 +3707,7 @@ namespace KimeraCS
                             }
                             else
                             {
-                                if (iEvent == K_CLICK_SHIFT)
+                                if (iEvent == Event.K_CLICK_SHIFT)
                                 {
                                     tmpColor = ComputePolyColor(EditedPModel, iPolyIdx);
 
@@ -3719,7 +3732,7 @@ namespace KimeraCS
                             }
 
                             // Apply color arrays of the model to P Editor dynamic arrays.
-                            if (iEvent != K_CLICK_SHIFT)
+                            if (iEvent != Event.K_CLICK_SHIFT)
                             {
                                 ComputePColors(ref EditedPModel);
 
@@ -3728,6 +3741,9 @@ namespace KimeraCS
                                                    ref translationTableVertex, ref translationTablePolys, iThreshold);
 
                                 CopyModelColors2VP(EditedPModel, ref vcolorsOriginal, ref pcolorsOriginal);
+
+                                // Invalidate mesh cache so polygon colors update on next render
+                                GLRenderer.InvalidateMesh(ref EditedPModel);
                             }
 
 
@@ -3737,12 +3753,12 @@ namespace KimeraCS
                     }
                     break;
 
-                case K_CUT_EDGE:
+                case EditMode.K_CUT_EDGE:
                     //  Cut an edge on the clicked point (thus splitting the surrounding polygons)
-                    if (iEvent == K_CLICK)
+                    if (iEvent == Event.K_CLICK)
                     {
                         //iPolyIdx = GetClosestPolygon(EditedPModel, x, y, DISTPE, panelEditorPModel);
-                        iPolyIdx = GetClosestPolygon(EditedPModel, x, y);
+                        iPolyIdx = GetClosestPolygon(EditedPModel, x, y, panXPE, panYPE, panZPE, DISTPE, alphaPE, betaPE, gammaPE);
 
                         if (iPolyIdx > -1)
                         {
@@ -3800,21 +3816,24 @@ namespace KimeraCS
                             //if (glIsEnabled(GLCapability.GL_LIGHTING)) ComputeNormals(ref EditedPModel);
 
                             if (chkPaletteMode.Checked)
-                                FillColorTable(EditedPModel, ref colorTable, 
+                                FillColorTable(EditedPModel, ref colorTable,
                                                ref translationTableVertex, ref translationTablePolys, iThreshold);
 
                             CopyModelColors2VP(EditedPModel, ref vcolorsOriginal, ref pcolorsOriginal);
+
+                            // Invalidate mesh cache after cutting edge
+                            GLRenderer.InvalidateMesh(ref EditedPModel);
                         }
                     }
 
                     PbPalette_Paint(null, null);
                     break;
 
-                case K_ERASE_POLY:
+                case EditMode.K_ERASE_POLY:
                     //  Erase polygon
-                    if (iEvent == K_CLICK)
+                    if (iEvent == Event.K_CLICK)
                     {
-                        iPolyIdx = GetClosestPolygon(EditedPModel, x, y);
+                        iPolyIdx = GetClosestPolygon(EditedPModel, x, y, panXPE, panYPE, panZPE, DISTPE, alphaPE, betaPE, gammaPE);
 
                         if (iPolyIdx > -1)
                         {
@@ -3844,16 +3863,19 @@ namespace KimeraCS
                                                ref translationTableVertex, ref translationTablePolys, iThreshold);
 
                             CopyModelColors2VP(EditedPModel, ref vcolorsOriginal, ref pcolorsOriginal);
+
+                            // Invalidate mesh cache after erasing polygon
+                            GLRenderer.InvalidateMesh(ref EditedPModel);
                         }
                     }
                     break;
 
-                case K_PICK_VERTEX:
+                case EditMode.K_PICK_VERTEX:
                     //  Pick a vertex. When a vertex is picked, switch to the K_MOVE_VERTEX operation
-                    if (iEvent == K_CLICK)
+                    if (iEvent == Event.K_CLICK)
                     {
                         
-                        iVertIdx = GetClosestVertex(EditedPModel, x, y);
+                        iVertIdx = GetClosestVertex(EditedPModel, x, y, panXPE, panYPE, panZPE, DISTPE, alphaPE, betaPE, gammaPE);
 
                         if (iVertIdx > -1)
                         {
@@ -3863,10 +3885,10 @@ namespace KimeraCS
 
                             GetEqualVertices(EditedPModel, iVertIdx, ref lstPickedVertices);
 
-                            if (primaryFunc == K_PICK_VERTEX) primaryFunc = K_MOVE_VERTEX;
-                            else secondaryFunc = K_MOVE_VERTEX;
+                            if (primaryFunc == EditMode.K_PICK_VERTEX) primaryFunc = EditMode.K_MOVE_VERTEX;
+                            else secondaryFunc = EditMode.K_MOVE_VERTEX;
 
-                            if (glIsEnabled(GLCapability.GL_LIGHTING))
+                            if (GL.IsEnabled(EnableCap.Lighting))
                                 GetAllNormalDependentPolys(EditedPModel, lstPickedVertices,
                                                            ref lstAdjacentPolys, ref lstAdjacentVerts, ref lstAdjacentAdjacentPolys);
                         }
@@ -3874,9 +3896,9 @@ namespace KimeraCS
                     }
                     break;
 
-                case K_MOVE_VERTEX:
+                case EditMode.K_MOVE_VERTEX:
                     //  Freehand vertex movement
-                    if (iEvent == K_MOVE)
+                    if (iEvent == Event.K_MOVE)
                     {
                         if (lstPickedVertices.Count > 0)
                         {
@@ -3893,16 +3915,19 @@ namespace KimeraCS
                                 // -- Commented in KimeraVB6
                                 //ComputeNormals(ref EditedPModel);
                             //}
+
+                            // Invalidate mesh cache after moving vertex
+                            GLRenderer.InvalidateMesh(ref EditedPModel);
                         }
                     }
                     break;
 
-                case K_NEW_POLY:
+                case EditMode.K_NEW_POLY:
                     //  Create new polygon
-                    if (iEvent == K_CLICK)
+                    if (iEvent == Event.K_CLICK)
                     {
                         //vi = GetClosestVertex(EditedPModel, x, y, DISTPE, panelEditorPModel);
-                        iVertIdx = GetClosestVertex(EditedPModel, x, y);
+                        iVertIdx = GetClosestVertex(EditedPModel, x, y, panXPE, panYPE, panZPE, DISTPE, alphaPE, betaPE, gammaPE);
 
                         if (iVertIdx > -1)
                         {
@@ -3950,53 +3975,331 @@ namespace KimeraCS
 
                             CopyModelColors2VP(EditedPModel, ref vcolorsOriginal, ref pcolorsOriginal);
 
+                            // Invalidate mesh cache after creating new polygon
+                            GLRenderer.InvalidateMesh(ref EditedPModel);
                         }
                     }
                     break;
 
-                case K_ROTATE:
-                    if (iEvent == K_MOVE)
+                case EditMode.K_ROTATE:
+                    if (iEvent == Event.K_MOVE)
                     {
                         betaPE = (betaPE + x - x_lastPE) % 360;
                         alphaPE = (alphaPE + y - y_lastPE) % 360;
                     }
                     break;
 
-                case K_ZOOM:
-                    if (iEvent == K_MOVE)
+                case EditMode.K_ZOOM:
+                    if (iEvent == Event.K_MOVE)
                         DISTPE += (y - y_lastPE) * ComputeDiameter(EditedPModel.BoundingBox) / 100;
                     break;
 
-                case K_PAN:
-                    if (iEvent == K_MOVE)
+                case EditMode.K_PAN:
+                    if (iEvent == Event.K_MOVE)
                     {
                         SetCameraPModel(EditedPModel, 0, 0, DISTPE, 0, 0, 0, rszXPE, rszYPE, rszZPE);
 
-                        tmpPoint3D.x = x;
-                        tmpPoint3D.y = y;
-                        tmpPoint3D.z = GetDepthZ(tmpPoint3D_2);
+                        tmpPoint3D.X = x;
+                        tmpPoint3D.Y = y;
+                        tmpPoint3D.Z = GetDepthZ(tmpPoint3D_2);
                         tmpPoint3D = GetUnProjectedCoords(tmpPoint3D);
 
-                        panXPE += tmpPoint3D.x;
-                        panYPE += tmpPoint3D.y;
-                        panZPE += tmpPoint3D.z;
+                        panXPE += tmpPoint3D.X;
+                        panYPE += tmpPoint3D.Y;
+                        panZPE += tmpPoint3D.Z;
 
-                        tmpPoint3D.x = x_lastPE;
-                        tmpPoint3D.y = y_lastPE;
-                        tmpPoint3D.z = GetDepthZ(tmpPoint3D_2);
+                        tmpPoint3D.X = x_lastPE;
+                        tmpPoint3D.Y = y_lastPE;
+                        tmpPoint3D.Z = GetDepthZ(tmpPoint3D_2);
                         tmpPoint3D = GetUnProjectedCoords(tmpPoint3D);
 
-                        panXPE -= tmpPoint3D.x;
-                        panYPE -= tmpPoint3D.y;
-                        panZPE -= tmpPoint3D.z;
+                        panXPE -= tmpPoint3D.X;
+                        panYPE -= tmpPoint3D.Y;
+                        panZPE -= tmpPoint3D.Z;
                     }
 
                     break;
             }
         }
 
+        /// <summary>
+        /// Draws a P-model in the editor using the current FrmPEditor static state.
+        /// For decoupled rendering, use ModelDrawing.DrawPModelEditor(PEditorContext, Control) directly.
+        /// </summary>
+        private static void DrawPModelEditor(bool bEnableLighting, Control pbIn)
+        {
+            // Create context from current FrmPEditor state and delegate
+            var ctx = PEditorContext.FromPEditor(
+                EditedPModel,
+                ModelDrawing.tex_ids,
+                alphaPE, betaPE, gammaPE,
+                DISTPE,
+                panXPE, panYPE, panZPE,
+                rszXPE, rszYPE, rszZPE,
+                repXPE, repYPE, repZPE,
+                drawMode,
+                bEnableLighting,
+                PEditorLightX, PEditorLightY, PEditorLightZ);
+
+            ModelDrawing.DrawPModelEditor(ctx, pbIn);
+        }
 
 
+        //  -------------------------------------------------------------------------------------------------
+        //  ======================================= PEDITOR PROCEDURES ======================================
+        //  -------------------------------------------------------------------------------------------------
+        private static int GetClosestVertex(PModel Model, int px, int py,
+            float panX, float panY, float panZ, float cameraDist,
+            float alpha, float beta, float gamma)
+        {
+            int iGetClosestVertexResult = -1;
+
+            Vector3 pUP3D = new Vector3();
+            Vector3 vpUP3D;
+            int iGroupIdx, iPolyIdx, iVertIdx, iHeight;
+            int[] vp = new int[4];
+
+            float[] DIST = new float[3];
+            float minDist;
+
+            pUP3D.X = px;
+            pUP3D.Y = py;
+            pUP3D.Z = 0;
+
+            GL.GetInteger(GetPName.Viewport, vp);
+            iHeight = vp[3];
+
+            iPolyIdx = GetClosestPolygon(Model, px, py, panX, panY, panZ, cameraDist, alpha, beta, gamma);
+
+            if (iPolyIdx > -1)
+            {
+                iGroupIdx = GetPolygonGroup(Model, iPolyIdx);
+
+                pUP3D.Y = iHeight - py;
+                for (iVertIdx = 0; iVertIdx < 3; iVertIdx++)
+                {
+                    vpUP3D =
+                        GetVertexProjectedCoords(Model.Verts,
+                                                 Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert);
+
+                    DIST[iVertIdx] = CalculateDistance(vpUP3D, pUP3D);
+                }
+
+                minDist = DIST[0];
+                iGetClosestVertexResult = Model.Polys[iPolyIdx].Verts[0] + Model.Groups[iGroupIdx].offsetVert;
+
+                for (iVertIdx = 1; iVertIdx < 3; iVertIdx++)
+                {
+                    if (DIST[iVertIdx] < minDist)
+                    {
+                        minDist = DIST[iVertIdx];
+                        iGetClosestVertexResult = Model.Polys[iPolyIdx].Verts[iVertIdx] + Model.Groups[iGroupIdx].offsetVert;
+                    }
+                }
+            }
+
+            return iGetClosestVertexResult;
+        }
+
+        /// <summary>
+        /// Finds the closest polygon in the model at the given screen coordinates using ray casting.
+        /// Replaces deprecated GL_SELECT mode with CPU-based ray-triangle intersection.
+        /// </summary>
+        private static int GetClosestPolygon(PModel Model, int px, int py,
+            float panX, float panY, float panZ, float cameraDist,
+            float alpha, float beta, float gamma)
+        {
+            Vector3 p_min = new Vector3();
+            Vector3 p_max = new Vector3();
+
+            // Set up camera (this also syncs GLRenderer matrices)
+            ComputePModelBoundingBox(Model, ref p_min, ref p_max);
+            SetCameraAroundModel(ref p_min, ref p_max,
+                                 panX, panY, panZ + cameraDist,
+                                 alpha, beta, gamma, 1, 1, 1);
+
+            // Get viewport
+            int[] vp = new int[4];
+            GL.GetInteger(GetPName.Viewport, vp);
+            int height = vp[3];
+
+            // Build model transformation matrix
+            Matrix4 modelTransform = CreateModelViewMatrix(
+                Model.repositionX, Model.repositionY, Model.repositionZ,
+                Model.rotateAlpha, Model.rotateBeta, Model.rotateGamma,
+                Model.resizeX, Model.resizeY, Model.resizeZ);
+
+            // Get view and projection matrices from GLRenderer
+            Matrix4 view = GLRenderer.ViewMatrix;
+            Matrix4 projection = GLRenderer.ProjectionMatrix;
+
+            // Create ray from screen coordinates
+            Vector4 viewport = new Vector4(vp[0], vp[1], vp[2], vp[3]);
+
+            // Unproject near and far points to create ray
+            // Note: OpenGL Y is flipped from screen Y
+            float screenY = height - py;
+            Vector3 nearPoint = Unproject(new Vector3(px, screenY, 0.0f), modelTransform, view, projection, viewport);
+            Vector3 farPoint = Unproject(new Vector3(px, screenY, 1.0f), modelTransform, view, projection, viewport);
+
+            Vector3 rayOrigin = nearPoint;
+            Vector3 rayDir = Vector3.Normalize(farPoint - nearPoint);
+
+            // Test intersection with each polygon
+            int closestPoly = -1;
+            float closestDist = float.MaxValue;
+
+            for (int iGroupIdx = 0; iGroupIdx < Model.Header.numGroups; iGroupIdx++)
+            {
+                if (Model.Groups[iGroupIdx].HiddenQ) continue;
+
+                int offsetVert = Model.Groups[iGroupIdx].offsetVert;
+
+                for (int iPolyIdx = Model.Groups[iGroupIdx].offsetPoly;
+                     iPolyIdx < Model.Groups[iGroupIdx].offsetPoly + Model.Groups[iGroupIdx].numPoly;
+                     iPolyIdx++)
+                {
+                    // Get triangle vertices
+                    Vector3 v0 = new Vector3(
+                        Model.Verts[Model.Polys[iPolyIdx].Verts[0] + offsetVert].X,
+                        Model.Verts[Model.Polys[iPolyIdx].Verts[0] + offsetVert].Y,
+                        Model.Verts[Model.Polys[iPolyIdx].Verts[0] + offsetVert].Z);
+                    Vector3 v1 = new Vector3(
+                        Model.Verts[Model.Polys[iPolyIdx].Verts[1] + offsetVert].X,
+                        Model.Verts[Model.Polys[iPolyIdx].Verts[1] + offsetVert].Y,
+                        Model.Verts[Model.Polys[iPolyIdx].Verts[1] + offsetVert].Z);
+                    Vector3 v2 = new Vector3(
+                        Model.Verts[Model.Polys[iPolyIdx].Verts[2] + offsetVert].X,
+                        Model.Verts[Model.Polys[iPolyIdx].Verts[2] + offsetVert].Y,
+                        Model.Verts[Model.Polys[iPolyIdx].Verts[2] + offsetVert].Z);
+
+                    // Test ray-triangle intersection (Möller–Trumbore algorithm)
+                    if (RayTriangleIntersect(rayOrigin, rayDir, v0, v1, v2, out float dist))
+                    {
+                        if (dist > 0 && dist < closestDist)
+                        {
+                            closestDist = dist;
+                            closestPoly = iPolyIdx;
+                        }
+                    }
+                }
+            }
+
+            return closestPoly;
+        }
+
+        /// <summary>
+        /// Möller–Trumbore ray-triangle intersection algorithm.
+        /// </summary>
+        private static bool RayTriangleIntersect(Vector3 rayOrigin, Vector3 rayDir,
+                                                  Vector3 v0, Vector3 v1, Vector3 v2,
+                                                  out float distance)
+        {
+            distance = 0;
+            const float EPSILON = 0.0000001f;
+
+            Vector3 edge1 = v1 - v0;
+            Vector3 edge2 = v2 - v0;
+            Vector3 h = Vector3.Cross(rayDir, edge2);
+            float a = Vector3.Dot(edge1, h);
+
+            if (a > -EPSILON && a < EPSILON)
+                return false; // Ray is parallel to triangle
+
+            float f = 1.0f / a;
+            Vector3 s = rayOrigin - v0;
+            float u = f * Vector3.Dot(s, h);
+
+            if (u < 0.0f || u > 1.0f)
+                return false;
+
+            Vector3 q = Vector3.Cross(s, edge1);
+            float v = f * Vector3.Dot(rayDir, q);
+
+            if (v < 0.0f || u + v > 1.0f)
+                return false;
+
+            // Compute distance to intersection point
+            distance = f * Vector3.Dot(edge2, q);
+            return distance > EPSILON;
+        }
+
+        private static int GetClosestEdge(PModel Model, int iPolyIdx, int px, int py, ref float alpha)
+        {
+            int iGetClosestEdgeReturn;
+
+            Vector3 tmpUP3D = new Vector3();
+            Vector3 p1Proj, p2Proj, p3Proj;
+            Vector3 p1, p2, p3;
+
+            float d1, d2, d3;
+
+            int height, offsetVerts;
+            int[] vp = new int[4];
+
+            GL.GetInteger(GetPName.Viewport, vp);
+            height = vp[3];
+
+            tmpUP3D.X = px;
+            tmpUP3D.Y = height - py;
+            tmpUP3D.Z = 0;
+
+            offsetVerts = Model.Groups[GetPolygonGroup(Model, iPolyIdx)].offsetVert;
+
+            // -- Commented in KimeraVB6
+            //glMatrixMode(GLMatrixModeList.GL_MODELVIEW);
+            //glPushMatrix();
+            //glScalef(Model.resizeX, Model.resizeY, Model.resizeZ);
+            //glRotatef(Model.rotateAlpha, 1, 0, 0);
+            //glRotatef(Model.rotateBeta, 0, 1, 0);
+            //glRotatef(Model.rotateGamma, 0, 0, 1);
+            //glTranslatef(Model.repositionX, Model.repositionY, Model.repositionZ);
+
+            p1Proj = GetVertexProjectedCoords(Model.Verts, Model.Polys[iPolyIdx].Verts[0] + offsetVerts);
+            p2Proj = GetVertexProjectedCoords(Model.Verts, Model.Polys[iPolyIdx].Verts[1] + offsetVerts);
+            p3Proj = GetVertexProjectedCoords(Model.Verts, Model.Polys[iPolyIdx].Verts[2] + offsetVerts);
+
+            p1 = CalculatePoint2LineProjection(tmpUP3D, p1Proj, p2Proj);
+            p2 = CalculatePoint2LineProjection(tmpUP3D, p2Proj, p3Proj);
+            p3 = CalculatePoint2LineProjection(tmpUP3D, p3Proj, p1Proj);
+
+            d1 = CalculateDistance(tmpUP3D, p1);
+            d2 = CalculateDistance(tmpUP3D, p2);
+            d3 = CalculateDistance(tmpUP3D, p3);
+
+            if (d1 > d2)
+            {
+                if (d2 > d3)
+                {
+                    iGetClosestEdgeReturn = 2;
+                    alpha = CalculatePoint2LineProjectionPosition(tmpUP3D, p3Proj, p1Proj);
+                }
+                else
+                {
+                    iGetClosestEdgeReturn = 1;
+                    alpha = CalculatePoint2LineProjectionPosition(tmpUP3D, p2Proj, p3Proj);
+                }
+            }
+            else
+            {
+                if (d1 > d3)
+                {
+                    iGetClosestEdgeReturn = 2;
+                    alpha = CalculatePoint2LineProjectionPosition(tmpUP3D, p3Proj, p1Proj);
+                }
+                else
+                {
+                    iGetClosestEdgeReturn = 0;
+                    alpha = CalculatePoint2LineProjectionPosition(tmpUP3D, p1Proj, p2Proj);
+                }
+            }
+
+            // -- Commented in KimeraVB6
+            //glMatrixMode(GLMatrixModeList.GL_MODELVIEW);
+            //glPopMatrix();
+
+            return iGetClosestEdgeReturn;
+        }
 
 
     }

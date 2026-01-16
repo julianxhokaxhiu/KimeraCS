@@ -1,15 +1,11 @@
-﻿using System;
+using System;
 using System.IO;
-using System.Windows.Forms;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
+using OpenTK.Graphics.OpenGL.Compatibility;
 
-namespace KimeraCS
+namespace KimeraCS.Core
 {
-
-    using Defines;
 
     using static FF7FieldSkeleton;
     using static FF7PModel;
@@ -17,11 +13,8 @@ namespace KimeraCS
     using static FF7TEXTexture;
 
     using static Utils;
-    using static OpenGL32;
-    using static GDI32;
-    using static FileTools;
 
-    public class FF7FieldRSDResource
+    public static class FF7FieldRSDResource
     {
         public struct FieldRSDResource
         {
@@ -32,11 +25,11 @@ namespace KimeraCS
             public int numTextures;
             public List<TEX> textures;
 
-            public FieldRSDResource(string in_res_file, ref List<TEX> textures_pool, string strFolderName)
+            public FieldRSDResource(string in_res_file, ref List<TEX> textures_pool, string strFolderName,
+                                    bool ignoreMissingPFiles, bool repairPolys, bool removeTextureCoords)
             {
                 int ti, ti_pool;
                 bool tex_foundQ;
-                DialogResult drPModelError;
 
                 TEX itmTextureTEX;
                 Model = new PModel();
@@ -61,10 +54,9 @@ namespace KimeraCS
                 // First check if exists
                 if (!File.Exists(rsdFileName))
                 {
-                    //throw new FileNotFoundException("Error opening RSD file '" + rsdFileName);
-                    MessageBox.Show("File: " + in_res_file + ".RSD does not exists.");
+                    throw new FileLoadException("File: " + in_res_file + ".RSD does not exist.", rsdFileName);
                 }
-                else
+
                 {
                     rsdString = File.ReadAllLines(rsdFileName);
 
@@ -79,24 +71,20 @@ namespace KimeraCS
                     // First check if exists
                     if (!File.Exists(strFolderName + "\\" + polyFileName))
                     {
-                        // We maybe want to load the rest of the model.
-                        // Here we give the choice to load it o cancel loading the model.
-                        drPModelError = MessageBox.Show("The .P Model file '" + polyFileName + "' does not exists. " +
-                                                        "Do you want to continue loading the other parts of the model?",
-                                                        "Information", MessageBoxButtons.YesNo);
-
-                        if (drPModelError == DialogResult.No)
+                        if (ignoreMissingPFiles)
                         {
-                            // throw new FileNotFoundException("Error opening P file '" + polyFileName + ".P'.");
-                            throw new FileNotFoundException();
+                            // We can fill the name of the .P model. This will help with saving.
+                            Model.fileName = polyFileName;
                         }
-
-                        // We can fill the name of the .P model. This will help to saving.
-                        Model.fileName = polyFileName;
+                        else
+                        {
+                            throw new PFileNotFoundException("Error opening P file '" + polyFileName + ".P'.",
+                                                             polyFileName);
+                        }
                     }
                     else
                     {
-                        LoadPModel(ref Model, strFolderName, polyFileName, true);
+                        LoadPModel(ref Model, strFolderName, polyFileName, true, repairPolys, removeTextureCoords);
                     }
 
 
@@ -104,10 +92,10 @@ namespace KimeraCS
                     while (rsdString[rsdNTEXpos].Length == 0 || rsdString[rsdNTEXpos][0] != 'N') rsdNTEXpos++;
 
                     // Let's get the num textures
-                    numTextures = Int32.Parse(rsdString[rsdNTEXpos].Split('=')[1]);
+                    numTextures = int.Parse(rsdString[rsdNTEXpos].Split('=')[1]);
 
-                    glTexParameterf(GLTextureTarget.GL_TEXTURE_2D, GLTextureParameter.GL_TEXTURE_MAG_FILTER, (float)GLTextureMagFilter.GL_LINEAR);
-                    glTexParameterf(GLTextureTarget.GL_TEXTURE_2D, GLTextureParameter.GL_TEXTURE_MIN_FILTER, (float)GLTextureMagFilter.GL_LINEAR);
+                    GL.TexParameteri(TextureTarget.Texture2d, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+                    GL.TexParameteri(TextureTarget.Texture2d, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
 
                     for (ti = 0; ti < numTextures; ti++)
                     {
@@ -176,7 +164,7 @@ namespace KimeraCS
             fRSDResourceOut.numTextures += fRSDResourceIn.numTextures;
         }
 
-        public static int WriteRSDResource(FieldRSDResource fRSDResource, string fileName)
+        public static int WriteRSDResource(FieldRSDResource fRSDResource, string fileName, string folderPath)
         {
             int ti, iWriteRSDResourceResult;
             string nameP;
@@ -197,24 +185,23 @@ namespace KimeraCS
                 {
                     strRSDContent.AppendLine("TEX[" + ti.ToString() + "]=" +
                                              fRSDResource.textures[ti].TEXfileName.Substring(0, fRSDResource.textures[ti].TEXfileName.Length - 4).ToUpper() + ".TIM");
-                    WriteTEXTexture(fRSDResource.textures[ti], strGlobalPathSaveSkeletonFolder + "\\" + fRSDResource.textures[ti].TEXfileName.ToUpper());
+                    WriteTEXTexture(fRSDResource.textures[ti], folderPath + "\\" + fRSDResource.textures[ti].TEXfileName.ToUpper());
                 }
 
                 File.WriteAllText(fileName, strRSDContent.ToString());
 
                 iWriteRSDResourceResult = 1;
             }
-            catch
+            catch (Exception ex)
             {
-                MessageBox.Show("Error saving RSD file " + fileName, "Error", MessageBoxButtons.OK);
-
-                iWriteRSDResourceResult = -1;
+                throw new FileWriteException("Error saving RSD file " + Path.GetFileName(fileName) + ".",
+                                             fileName, ex);
             }
 
             return iWriteRSDResourceResult;
         }
 
-        public static int WriteFullRSDResource(FieldBone infBone, string strFullFileName)
+        public static int WriteFullRSDResource(FieldBone infBone, string strFullFileName, string folderPath)
         {
             int iWriteRSDResourceResult;
             PModel tmpPModel;
@@ -224,7 +211,7 @@ namespace KimeraCS
                 if (infBone.fRSDResources.Count > 0)
                 {
                     // Write RSD Resource
-                    WriteRSDResource(infBone.fRSDResources[0], strFullFileName);
+                    WriteRSDResource(infBone.fRSDResources[0], strFullFileName, folderPath);
 
                     if (infBone.fRSDResources[0].Model.Polys != null)
                     {
@@ -254,17 +241,16 @@ namespace KimeraCS
         public static void DestroyRSDResources(ref FieldRSDResource Resource)
         {
             int ti;
-            uint[] lstTexID = new uint[1];
+            int[] lstTexID = new int[1];
 
             DestroyPModelResources(ref Resource.Model);
 
             for (ti = 0; ti < Resource.numTextures; ti++)
             {
-                lstTexID[0] = Resource.textures[ti].texID;
+                lstTexID[0] = (int)Resource.textures[ti].texID;
 
-                glDeleteTextures(1, lstTexID);
-                DeleteDC(Resource.textures[ti].HDC);
-                DeleteObject(Resource.textures[ti].HBMP);
+                GL.DeleteTextures(1, lstTexID);
+                Resource.textures[ti].bitmap?.Dispose();
             }
 
             Resource.textures.Clear();

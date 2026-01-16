@@ -1,22 +1,20 @@
-﻿using System;
+using System;
 using System.IO;
-using System.Drawing;
 using System.Runtime.InteropServices;
-using System.Windows.Forms;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using OpenTK.Mathematics;
 
-namespace KimeraCS
+namespace KimeraCS.Core
 {
 
     using static FF7Skeleton;
     using static FF7FieldSkeleton;
 
     using static Utils;
-    using static FileTools;
 
-    public class FF7FieldAnimation
+    public static class FF7FieldAnimation
     {
 
         public static FrmFF7IDFJointsBonesSelection frmFF7IDFJBS;
@@ -103,30 +101,22 @@ namespace KimeraCS
                     {
                         // Case were we have found a compatible animation for the opened model.
                         strFieldAnimationFile = Path.GetFileName(strFullFileName).ToUpper();
-                        strGlobalFieldAnimationName = strFieldAnimationFile;
 
                         ReadFieldAnimation(strFullFileName);
                         FixFieldAnimation(fSkeleton, this);
                     }
                     else
                     {
-                        // Case were we didn't found a compatible animation for the opened model.
+                        // Case where we didn't find a compatible animation for the opened model.
                         strFieldAnimationFile = "DUMMY.A";
-                        strGlobalFieldAnimationName = strFieldAnimationFile;
-
-                        if (Path.GetFileName(strFullFileName).ToUpper() == strFieldAnimationFile)
-                            MessageBox.Show("There is no animation file that fits the model in the same folder.", "Info");
 
                         CreateCompatibleFieldAnimation();
                     }
                 }
                 catch (Exception ex)
                 {
-                    // Ok. If loading the animation we have problems,
-                    // we will create a compatible animation.
-                    MessageBox.Show("Error exception reading Field Animation: " + strFieldAnimationFile.ToUpper() + ".\n" +
-                                    "Exception message: " + ex.Message + ".",
-                                    "Error", MessageBoxButtons.OK);
+                    throw new FileLoadException("Error reading Field Animation: " + strFieldAnimationFile.ToUpper() + ".",
+                                                strFieldAnimationFile, ex);
                 }
             }
 
@@ -460,8 +450,6 @@ namespace KimeraCS
             {
                 if (strAnimFileName != "")
                 {
-                    strGlobalFieldAnimationName = Path.GetFileName(strAnimFileName);
-
                     tmpfAnimation = new FieldAnimation(fSkeleton, strAnimFileName, true);
                     //FixFieldAnimation(fSkeleton, tmpfAnimation);
 
@@ -470,11 +458,8 @@ namespace KimeraCS
 
                         // Ok. If loading the animation we have problems,
                         // we will create a compatible animation.
-                        MessageBox.Show("The animation selected has different number of bones. " +
-                                        "Using a compatible animation.", "Warning", MessageBoxButtons.OK);
-
-                        strGlobalFieldAnimationName = "--";
                         fAnimation = new FieldAnimation(fSkeleton, "--", false);
+                        iloadAnimationFromDBResult = 2;
                     }
                     else
                     {
@@ -485,11 +470,8 @@ namespace KimeraCS
                 {
                     // Ok. If loading the animation we have problems,
                     // we will create a compatible animation.
-                    MessageBox.Show("There is not selected animation (should not happen). " +
-                                    " Using a compatible animation.", "Warning", MessageBoxButtons.OK);
-
-                    strGlobalFieldAnimationName = "--";
                     fAnimation = new FieldAnimation(fSkeleton, "--", false);
+                    iloadAnimationFromDBResult = 3;
                 }
             }
             catch
@@ -498,53 +480,6 @@ namespace KimeraCS
             }
 
             return iloadAnimationFromDBResult;
-        }
-
-
-        public static int SearchFirstCompatibleFieldAnimationFileName(FieldSkeleton fieldSkeleton, string strFileFullPath, ref string strAnimationName)
-        {
-            int iResult = 1, iCounter = 0;
-            bool bFound = false;
-            string[] lstFieldAnimsFiles;
-
-            try
-            {
-                strGlobalPathFieldAnimationFolder = strFileFullPath;
-
-                if (strGlobalPathFieldAnimationFolder == "")
-                {
-                    if (strGlobalPathFieldSkeletonFolder != "")
-                        strGlobalPathFieldAnimationFolder = strGlobalPathFieldSkeletonFolder;
-                    else strGlobalPathFieldAnimationFolder = strGlobalPath;
-                }
-
-                lstFieldAnimsFiles = Directory.GetFiles(strGlobalPathFieldAnimationFolder, "*.A", SearchOption.TopDirectoryOnly);
-
-                if (lstFieldAnimsFiles != null && lstFieldAnimsFiles.Length > 0)
-                {
-                    while (iCounter < lstFieldAnimsFiles.Length && !bFound)
-                    {
-                        if (SameFieldAnimNumBones(lstFieldAnimsFiles[iCounter], fieldSkeleton))
-                        {
-                            strAnimationName = Path.GetFileName(lstFieldAnimsFiles[iCounter]);
-
-                            bFound = true;
-                        }
-
-                        iCounter++;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                strGlobalExceptionMessage = ex.Message;
-
-                iResult = -1;
-            }
-
-            if (!bFound) strAnimationName = "DUMMY.A";
-
-            return iResult;
         }
 
         public static bool IsBrokenFieldRotation(ref FieldRotation fRotation)
@@ -707,9 +642,7 @@ namespace KimeraCS
 
                             if (strSplitKeyData[1] != "3")
                             {
-                                MessageBox.Show("This is very odd, but you have loaded a file with an unsupported Model Type.",
-                                                "Warning");
-                                return;
+                                throw new FileFormatException("This is very odd, but you have loaded a file with an unsupported Model Type.");
                             }
                             break;
 
@@ -903,9 +836,7 @@ namespace KimeraCS
             // Let's check number of frames among animations.
             if (iFrameCounter != fAnimation.nFrames)
             {
-                MessageBox.Show("Warning. The number of frames of both animations is different.",
-                                "Warning", MessageBoxButtons.OK);
-                return;
+                throw new ArgumentException("The number of frames of both animations is different.");
             }
 
             // Now, let's make that the user decide which joints/bones wants to import.
@@ -927,9 +858,7 @@ namespace KimeraCS
                             case "MODEL_TYPE":
                                 if (strSplitKeyData[1] != "3")
                                 {
-                                    MessageBox.Show("This is very odd, but you have loaded a file with an unsupported Model Type.",
-                                                    "Warning");
-                                    return;
+                                    throw new FileFormatException("This is very odd, but you have loaded a file with an unsupported Model Type.");
                                 }
                                 break;
 
@@ -1123,19 +1052,19 @@ namespace KimeraCS
             int bi, jsp;
 
             string[] joint_stack;
-            Quaternion[] rotations_stack_a;
-            Quaternion[] rotations_stack_b;
-            Quaternion[] rotations_stack_acum;
+            Quaterniond[] rotations_stack_a;
+            Quaterniond[] rotations_stack_b;
+            Quaterniond[] rotations_stack_acum;
 
-            Quaternion quat_a;
-            Quaternion quat_b;
-            Quaternion quat_acum_a = new Quaternion();
-            Quaternion quat_acum_b = new Quaternion();
-            Quaternion quat_acum_inverse;
-            Quaternion quat_interp;
-            Quaternion quat_interp_final = new Quaternion();
+            Quaterniond quat_a;
+            Quaterniond quat_b;
+            Quaterniond quat_acum_a = new Quaterniond();
+            Quaterniond quat_acum_b = new Quaterniond();
+            Quaterniond quat_acum_inverse;
+            Quaterniond quat_interp;
+            Quaterniond quat_interp_final = new Quaterniond();
 
-            Point3D euler_res;
+            Vector3 euler_res;
             float alpha_inv;
             int nBones;
             double[] mat = new double[16];
@@ -1148,9 +1077,9 @@ namespace KimeraCS
             BuildMatrixFromQuaternion(quat_interp, ref mat);
             euler_res = GetEulerYXZrFromMatrix(mat);
 
-            fFrameOut.rootRotationAlpha = euler_res.y;
-            fFrameOut.rootRotationBeta = euler_res.x;
-            fFrameOut.rootRotationGamma = euler_res.z;
+            fFrameOut.rootRotationAlpha = euler_res.Y;
+            fFrameOut.rootRotationBeta = euler_res.X;
+            fFrameOut.rootRotationGamma = euler_res.Z;
 
             alpha_inv = 1f - alpha;
 
@@ -1163,9 +1092,9 @@ namespace KimeraCS
             nBones = fSkeleton.bones.Count + 1;
 
             joint_stack = new string[nBones + 1];
-            rotations_stack_a = new Quaternion[nBones];
-            rotations_stack_b = new Quaternion[nBones];
-            rotations_stack_acum = new Quaternion[nBones];
+            rotations_stack_a = new Quaterniond[nBones];
+            rotations_stack_b = new Quaterniond[nBones];
+            rotations_stack_acum = new Quaterniond[nBones];
             fFrameOut.rotations = new List<FieldRotation>();
 
             jsp = 1;
@@ -1199,7 +1128,7 @@ namespace KimeraCS
                 BuildMatrixFromQuaternion(quat_interp_final, ref mat);
                 euler_res = GetEulerYXZrFromMatrix(mat);
 
-                fFrameOut.rotations.Add(new FieldRotation(euler_res.y, euler_res.x, euler_res.z));
+                fFrameOut.rotations.Add(new FieldRotation(euler_res.Y, euler_res.X, euler_res.Z));
 
                 jsp++;
                 joint_stack[jsp] = fSkeleton.bones[bi].joint_i;
@@ -1376,9 +1305,8 @@ namespace KimeraCS
             // First check if exists
             if (!File.Exists(fileAnimFullPath))
             {
-                MessageBox.Show("The Field Animation file " + strFileName + " does not exists. Animation not loaded.",
-                                "Error");
-                return numBones;
+                throw new FileNotFoundException("The Field Animation file " + strFileName + " does not exist.",
+                                                fileAnimFullPath);
             }
 
             // Read All *.A Model file into memory for get numBones

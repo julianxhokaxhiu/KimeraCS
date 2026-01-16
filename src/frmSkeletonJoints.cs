@@ -1,21 +1,12 @@
 ﻿using System;
 using System.IO;
 using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
-using System.Drawing;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Globalization;
 using System.Windows.Forms;
+using KimeraCS.Core;
 
 namespace KimeraCS
 {
-    using Defines;
-
-    using static FrmSkeletonEditor;
-
     using static FF7Skeleton;
     using static FF7FieldSkeleton;
     using static FF7FieldAnimation;
@@ -29,9 +20,9 @@ namespace KimeraCS
 
         readonly private FrmSkeletonEditor frmSkelEdit;
 
-        public static string strAttachedTo, strAttachedName;
-        public static int iMode;                        // Mode: 0 - Add Joint / 1 - Edit Joint
-        public static int iNumBoneSelected;
+        private static string strAttachedTo, strAttachedName;
+        private static int iMode;                        // Mode: 0 - Add Joint / 1 - Edit Joint
+        private static int iNumBoneSelected;
 
 
         public FrmSkeletonJoints(FrmSkeletonEditor frmSkelEdit, int iMenuMode, string strJoint)
@@ -353,9 +344,9 @@ namespace KimeraCS
             {
                 tmpfBone.nResources = 1;
 
-                tmpfRSDResource = new FieldRSDResource(Path.GetFileNameWithoutExtension(txtRSDFile.Text),
-                                                       ref fSkeleton.textures_pool, 
-                                                       Path.GetDirectoryName(txtRSDFile.Text));
+                tmpfRSDResource = UserPrompts.FieldRSDLoader(Path.GetFileNameWithoutExtension(txtRSDFile.Text),
+                                                           ref fSkeleton.textures_pool, 
+                                                           Path.GetDirectoryName(txtRSDFile.Text));
                 tmpfBone.fRSDResources.Add(tmpfRSDResource);
             }
 

@@ -1,24 +1,14 @@
-﻿using System;
-using System.Windows.Forms;
+using System;
 using System.IO;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
-namespace KimeraCS
+namespace KimeraCS.Core
 {
-    
-    using Defines;
-
-    using static FrmSkeletonEditor;
-
     using static FF7FieldSkeleton;
     using static FF7FieldAnimation;
 
     using static FF7BattleSkeleton;
     using static FF7BattleAnimationsPack;
-    using static FF7BattleAnimation;
 
     using static FF7FieldRSDResource;
     using static FF7PModel;
@@ -26,35 +16,12 @@ namespace KimeraCS
 
     using static FF7TEXTexture;
 
-    using static Lighting;
-
-    using static OpenGL32;
-    using static GDI32;
     using static Utils;
-    using static FileTools;
-
 
     public static class FF7Skeleton
     {
-        // This will tell to all the tool which type of skeleton/model we have loaded
-        // Possible values:
-        // -1: Error (file not exists, error opening file...)
-        //  0: Field P Model
-        //  1: Battle P Model
-        //  2: Magic P Model
-        //  3: Field Skeleton
-        //  4: Battle Skeleton
-        //  5: Magic Skeleton
-        //  6: 3DS Model
-        public const int K_P_FIELD_MODEL = 0;
-        public const int K_P_BATTLE_MODEL = 1;
-        public const int K_P_MAGIC_MODEL = 2;
-        public const int K_HRC_SKELETON = 3;
-        public const int K_AA_SKELETON = 4;
-        public const int K_MAGIC_SKELETON = 5;
-        public const int K_3DS_MODEL = 6;
-
-        public static int modelType = -1;
+        // The currently loaded model type
+        public static ModelType modelType = ModelType.K_NONE;
 
         // Animation constants for skeleton
         public const int K_FRAME_BONE_ROTATION = 0;
@@ -74,11 +41,14 @@ namespace KimeraCS
         public static bool IsTMDModel;
         public static bool IsRSDResource;
 
+        public static bool bLoaded;
 
         //
         // Global Skeleton/Model functions/procedures
         //
-        public static int LoadSkeleton(string strFileName, bool loadGeometryQ)
+        public static int LoadSkeleton(string strFileName, bool loadGeometryQ,
+                                       bool isLimitBreak, bool ignoreMissingPFiles,
+                                       bool repairPolys, bool removeTextureCoords)
         {
             int iloadSkeletonResult = 1;
 
@@ -86,41 +56,31 @@ namespace KimeraCS
             {
 
                 // First we destroy the previous loaded Field Skeleton.
-                if (bLoaded && (modelType >= 3 && modelType <= 5))
+                if (bLoaded && ((int)modelType >= 3 && (int)modelType <= 5))
                 {
                     if (DestroySkeleton() != 1) iloadSkeletonResult = -2;
                 }
 
                 modelType = GetSkeletonType(strFileName);
 
-                if (modelType >= 3 && modelType <= 5)
+                if ((int)modelType >= 3 && (int)modelType <= 5)
                 {
                     // LOAD Skeleton
                     // We load the Field Skeleton into memory.
                     switch (modelType)
                     {
-                        case K_HRC_SKELETON:
-                            string strAnimationName = "";
-
+                        case ModelType.K_HRC_SKELETON:
                             // Field Skeleton (.hrc)
-                            fSkeleton = new FieldSkeleton(strFileName, loadGeometryQ);
-
-                            // We try to find some compatible Field Animation for the Field Skeleton.
-                            // If there is no compatible field animation we have this var:   strGlobalFieldAnimationName = ""
-                            iloadSkeletonResult = SearchFirstCompatibleFieldAnimationFileName(fSkeleton, 
-                                                                                              Path.GetDirectoryName(strFileName), 
-                                                                                              ref strAnimationName);
-
-                            if (iloadSkeletonResult == 1)
-                                fAnimation = new FieldAnimation(fSkeleton,
-                                                                Path.GetDirectoryName(strFileName) + "\\" + strAnimationName, 
-                                                                strAnimationName != "DUMMY.A");
-
+                            fSkeleton = new FieldSkeleton(strFileName, loadGeometryQ,
+                                                          ignoreMissingPFiles, repairPolys,
+                                                          removeTextureCoords);
+                            fAnimation = new FieldAnimation(fSkeleton, "DUMMY.A", false);
                             break;
 
-                        case K_AA_SKELETON:
+                        case ModelType.K_AA_SKELETON:
                             // Battle Skeleton (aa)
-                            bSkeleton = new BattleSkeleton(strFileName, CanHaveLimitBreak(Path.GetFileNameWithoutExtension(strFileName).ToUpper()), true);
+                            bSkeleton = new BattleSkeleton(strFileName, isLimitBreak, true, repairPolys,
+                                                           removeTextureCoords);
 
                             // Normally we will have the ??DA file with the Animation Pack.
                             // Location Battle Models has NOT ??DA file.
@@ -130,9 +90,9 @@ namespace KimeraCS
 
                             break;
 
-                        case K_MAGIC_SKELETON:
+                        case ModelType.K_MAGIC_SKELETON:
                             // Magic Skeleton (.d)
-                            bSkeleton = new BattleSkeleton(strFileName, true);
+                            bSkeleton = new BattleSkeleton(strFileName, true, repairPolys, removeTextureCoords);
 
                             // Normally we will have the *.A00 file with the Animation Pack.
                             // But editing models, it is possible we work without it. So, we will make something
@@ -141,6 +101,7 @@ namespace KimeraCS
 
                             break;
                     }
+                    bLoaded = true;
                 }
                 else
                 {
@@ -149,16 +110,19 @@ namespace KimeraCS
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "Exception", MessageBoxButtons.OK);
-                iloadSkeletonResult = -1;  // Error loading skeleton
+                throw new KimeraException("Error loading skeleton.", ex);
             }
 
             return iloadSkeletonResult;
         }
 
-        public static int LoadFieldSkeletonFromDB(string strFileName, 
+        public static int LoadSkeletonFromDB(string strFileName, 
                                                   string strAnimFileName, 
-                                                  bool loadGeometryQ)
+                                                  bool loadGeometryQ,
+                                                  bool isLimitBreak,
+                                                  bool ignoreMissingPFiles,
+                                                  bool repairPolys,
+                                                  bool removeTextureCoords)
         {
             int iloadSkeletonResult = 1;
 
@@ -166,30 +130,32 @@ namespace KimeraCS
             {
 
                 // First we destroy the previous loaded Field Skeleton.
-                if (bLoaded && (modelType >= 3 && modelType <= 5))
+                if (bLoaded && ((int)modelType >= 3 && (int)modelType <= 5))
                 {
                     if (DestroySkeleton() != 1) iloadSkeletonResult = -2;
                 }
 
                 modelType = GetSkeletonType(strFileName);
 
-                if (modelType >= 3 && modelType <= 5)
+                if ((int)modelType >= 3 && (int)modelType <= 5)
                 {
                     // LOAD Skeleton
                     switch (modelType)
                     {
-                        case K_HRC_SKELETON:
+                        case ModelType.K_HRC_SKELETON:
                             // We load the Field Skeleton into memory.
 
                             // Field Skeleton (.hrc)
-                            fSkeleton = new FieldSkeleton(strFileName, loadGeometryQ);
+                            fSkeleton = new FieldSkeleton(strFileName, loadGeometryQ, ignoreMissingPFiles,
+                                                          repairPolys, removeTextureCoords);
 
                             iloadSkeletonResult = LoadAnimationFromDB(strAnimFileName);
                             break;
 
-                        case K_AA_SKELETON:
+                        case ModelType.K_AA_SKELETON:
                             // Battle Skeleton (aa)
-                            bSkeleton = new BattleSkeleton(strFileName, CanHaveLimitBreak(Path.GetFileNameWithoutExtension(strFileName).ToUpper()), true);
+                            bSkeleton = new BattleSkeleton(strFileName, isLimitBreak, true, repairPolys,
+                                                           removeTextureCoords);
 
                             // Normally we will have the ??DA file with the Animation Pack.
                             // Location Battle Models has NOT ??DA file.
@@ -198,9 +164,9 @@ namespace KimeraCS
                             bAnimationsPack = new BattleAnimationsPack(bSkeleton, strFileName);
                             break;
 
-                        case K_MAGIC_SKELETON:
+                        case ModelType.K_MAGIC_SKELETON:
                             // Magic Skeleton (.d)
-                            bSkeleton = new BattleSkeleton(strFileName, true);
+                            bSkeleton = new BattleSkeleton(strFileName, true, repairPolys, removeTextureCoords);
 
                             // Normally we will have the ??DA file with the Animation Pack.
                             // Location Battle Models has NOT ??DA file.
@@ -223,84 +189,6 @@ namespace KimeraCS
             }
 
             return iloadSkeletonResult;
-        }
-
-        public static int WriteSkeleton(string strFileName)
-        {
-            Point3D p_min = new Point3D();
-            Point3D p_max = new Point3D();
-            bool compileMultiPBones = false;
-            BattleFrame tmpwpFrame;
-
-            int isaveSkeletonResult = 0;
-
-            try
-            {
-                switch (modelType)
-                {
-                    case K_HRC_SKELETON:
-                        ComputeFieldBoundingBox(fSkeleton, fAnimation.frames[iCurrentFrameScroll], ref p_min, ref p_max);
-
-                        SetCameraAroundModel(ref p_min, ref p_max, 0, 0, -2 * ComputeSceneRadius(p_min, p_max),
-                                             0, 0, 0, 1, 1, 1);
-
-                        SetLights();
-
-                        if (MessageBox.Show("Merge multi PModels bones in a single file?", "Confirmation", MessageBoxButtons.YesNo) == DialogResult.Yes)
-                            compileMultiPBones = true;
-
-                        ApplyFieldChanges(ref fSkeleton, fAnimation.frames[iCurrentFrameScroll], compileMultiPBones);
-
-                        WriteFieldSkeleton(ref fSkeleton, strFileName);
-                        //  WriteFieldAnimation(fAnimation, saveFile.FileName);
-                        CreateDListsFromFieldSkeleton(ref fSkeleton);
-
-                        isaveSkeletonResult = 1;
-                        break;
-
-                    case K_AA_SKELETON:
-                    case K_MAGIC_SKELETON:
-                        if (bSkeleton.IsBattleLocation && ianimIndex > 0) ianimIndex = 0;
-
-                        ComputeBattleBoundingBox(bSkeleton, bAnimationsPack.SkeletonAnimations[ianimIndex].frames[iCurrentFrameScroll], ref p_min, ref p_max);
-
-                        SetCameraAroundModel(ref p_min, ref p_max, 0, 0, -2 * ComputeSceneRadius(p_min, p_max),
-                                             0, 0, 0, 1, 1, 1);
-
-                        SetLights();
-
-                        tmpwpFrame = new BattleFrame();
-                        if (bSkeleton.nsWeaponsAnims > 0) tmpwpFrame = bAnimationsPack.WeaponAnimations[0].frames[0];
-
-                        ApplyBattleChanges(ref bSkeleton, bAnimationsPack.SkeletonAnimations[0].frames[0], tmpwpFrame);
-
-                        if (modelType == K_AA_SKELETON)
-                        {
-                            // Battle model (*AA)
-                            WriteBattleSkeleton(ref bSkeleton, strFileName);
-                        }
-                        else
-                        {
-                            // Magic model (*.D)
-                            WriteMagicSkeleton(ref bSkeleton, strFileName);
-                        }
-
-                        //  WriteBattleAnimationsPack(bAnimationsPack, strFileNameAnimationsPack);
-                        //  CheckWriteBattleAnimationsPack(bAnimationsPack, strFileNameAnimationsPack);
-                        CreateDListsFromBattleSkeleton(ref bSkeleton);
-
-                        isaveSkeletonResult = 1;
-                        break;
-                }
-            }
-            catch (Exception ex)
-            {
-                strGlobalExceptionMessage = ex.Message;
-
-                isaveSkeletonResult = -1;
-            }
-
-            return isaveSkeletonResult;
         }
 
         public static int DestroySkeleton()
@@ -311,33 +199,28 @@ namespace KimeraCS
             {
                 switch (modelType)
                 {
-                    case K_HRC_SKELETON:
+                    case ModelType.K_HRC_SKELETON:
                         DestroyFieldSkeleton(fSkeleton);
                         break;
 
-                    case K_AA_SKELETON:
-                    case K_MAGIC_SKELETON:
+                    case ModelType.K_AA_SKELETON:
+                    case ModelType.K_MAGIC_SKELETON:
                         DestroyBattleSkeleton(bSkeleton);
                         break;
                 }
-
-                // Clear PanelModel PictureBox
-                bLoaded = false;
-                ClearPanel();
-                glFlush();
-                SwapBuffers(panelModelDC);
             }
             catch
             {
                 iDestroySkeletonResult = -1;
             }
 
+            bLoaded = false;
             return iDestroySkeletonResult;
         }
 
-        public static int GetSkeletonType(string strFileName)
+        public static ModelType GetSkeletonType(string strFileName)
         {
-            int iSkeletonType = -1;
+            ModelType iSkeletonType = ModelType.K_NONE;
             string tmpFileName;
 
             if (strFileName.Length > 0)
@@ -345,11 +228,7 @@ namespace KimeraCS
                 switch (Path.GetExtension(strFileName).ToUpper())
                 {
                     case ".HRC":
-                        iSkeletonType = 3;
-
-                        strGlobalFieldSkeletonName = Path.GetFileNameWithoutExtension(strFileName).ToUpper();
-                        strGlobalFieldSkeletonFileName = Path.GetFileName(strFileName).ToUpper();
-
+                        iSkeletonType = ModelType.K_HRC_SKELETON;
                         break;
 
                     case "":
@@ -357,21 +236,12 @@ namespace KimeraCS
                         if (tmpFileName.Length > 2)
                         {
                             if (tmpFileName[tmpFileName.Length - 1] == 'A' && tmpFileName[tmpFileName.Length - 2] == 'A')
-                            {
-                                strGlobalBattleSkeletonName = Path.GetFileNameWithoutExtension(strFileName).ToUpper();
-                                strGlobalBattleSkeletonFileName = Path.GetFileName(strFileName).ToUpper();
-
-                                iSkeletonType = 4;
-                            }
+                                iSkeletonType = ModelType.K_AA_SKELETON;
                         }
                         break;
 
                     case ".D":
-                        iSkeletonType = 5;
-
-                        strGlobalMagicSkeletonName = Path.GetFileNameWithoutExtension(strFileName).ToUpper();
-                        strGlobalMagicSkeletonFileName = Path.GetFileName(strFileName).ToUpper();
-
+                        iSkeletonType = ModelType.K_MAGIC_SKELETON;
                         break;
                 }
             }
@@ -379,56 +249,9 @@ namespace KimeraCS
             return iSkeletonType;
         }
 
-        public static int WritePModel(string strFileName)
-        {
-            Point3D p_min = new Point3D();
-            Point3D p_max = new Point3D();
-
-            int isaveModelResult = 0;
-
-            try
-            {
-                switch (modelType)
-                {
-                    case K_P_FIELD_MODEL:
-                    case K_P_BATTLE_MODEL:
-                    case K_P_MAGIC_MODEL:
-                    case K_3DS_MODEL:
-                        glMatrixMode(GLMatrixModeList.GL_MODELVIEW);
-                        glPushMatrix();
-
-                        SetCameraModelViewQuat(fPModel.repositionX, fPModel.repositionY, fPModel.repositionZ,
-                                               fPModel.rotationQuaternion,
-                                               fPModel.resizeX, fPModel.resizeY, fPModel.resizeZ);
-
-                        ApplyPChanges(ref fPModel, Path.GetExtension(strFileName).ToUpper() != ".P");
-
-                        ComputePModelBoundingBox(fPModel, ref p_min, ref p_max);
-                        SetCameraAroundModel(ref p_min, ref p_max,
-                                             0, 0, -2 * ComputeSceneRadius(p_min, p_max),
-                                             0, 0, 0, 1, 1, 1);
-
-                        SetLights();
-
-                        if (glIsEnabled(GLCapability.GL_LIGHTING)) ApplyCurrentVColors(ref fPModel);
-
-                        glPopMatrix();
-                        WriteGlobalPModel(ref fPModel, strFileName);
-                        CreateDListsFromPModel(ref fPModel);
-
-                        isaveModelResult = 1;
-                        break;
-                }
-            }
-            catch
-            {
-                isaveModelResult = -1;
-            }
-
-            return isaveModelResult;
-        }
-
-        public static int LoadRSDResourceModel(string strRSDFolder, string strRSDName)
+        public static int LoadRSDResourceModel(string strRSDFolder, string strRSDName,
+                                               bool ignoreMissingPFiles, bool repairPolys,
+                                               bool removeTextureCoords)
         {
             int iLoadRSDResourceModelResult = 0;
             string strfAnimation = "";
@@ -463,7 +286,8 @@ namespace KimeraCS
                     resizeZ = 1,
                 };
 
-                tmpfRSDResource = new FieldRSDResource(strRSDName, ref textures_pool, strRSDFolder);
+                tmpfRSDResource = new FieldRSDResource(strRSDName, ref textures_pool, strRSDFolder,
+                                                       ignoreMissingPFiles, repairPolys, removeTextureCoords);
                 tmpfBone.fRSDResources.Add(tmpfRSDResource);
 
                 fSkeleton.bones.Add(tmpfBone);
@@ -473,16 +297,13 @@ namespace KimeraCS
                                                 strRSDFolder + "\\" + strfAnimation,
                                                 false);
 
-                modelType = K_HRC_SKELETON;
+                modelType = ModelType.K_HRC_SKELETON;
                 IsRSDResource = true;
             }
             catch (Exception ex)
             {
-                strGlobalExceptionMessage = ex.Message;
-
-                MessageBox.Show("There has been some error loading RSD Resource: " + strRSDName + ".", "Error");
-                
-                iLoadRSDResourceModelResult = -1;
+                throw new FileLoadException("There has been some error loading RSD Resource: " + strRSDName + ".",
+                                            strRSDName, ex);
             }
 
             return iLoadRSDResourceModelResult;
@@ -501,14 +322,14 @@ namespace KimeraCS
             {
                 switch (modelType)
                 {
-                    case K_HRC_SKELETON:
+                    case ModelType.K_HRC_SKELETON:
                         WriteFieldAnimation(fAnimation, strFileName);
 
                         isaveAnimationResult = 1;
                         break;
 
-                    case K_AA_SKELETON:
-                    case K_MAGIC_SKELETON:
+                    case ModelType.K_AA_SKELETON:
+                    case ModelType.K_MAGIC_SKELETON:
                         isaveAnimationResult = WriteBattleAnimationsPack(ref bAnimationsPack, strFileName);
                         break;
                 }
@@ -523,18 +344,18 @@ namespace KimeraCS
             return isaveAnimationResult;
         }
 
-        public static bool NumAnimFramesIsOne()
+        public static bool NumAnimFramesIsOne(int index)
         {
             bool iNumAnimFramesIsOneResult = false;
             switch (modelType)
             {
-                case K_HRC_SKELETON:
+                case ModelType.K_HRC_SKELETON:
                     if (fAnimation.nFrames == 1) iNumAnimFramesIsOneResult = true;
                     break;
 
-                case K_AA_SKELETON:
-                case K_MAGIC_SKELETON:
-                    if (bAnimationsPack.SkeletonAnimations[ianimIndex].numFramesShort == 1) iNumAnimFramesIsOneResult = true;
+                case ModelType.K_AA_SKELETON:
+                case ModelType.K_MAGIC_SKELETON:
+                    if (bAnimationsPack.SkeletonAnimations[index].numFramesShort == 1) iNumAnimFramesIsOneResult = true;
                     break;
             }
 
@@ -549,14 +370,14 @@ namespace KimeraCS
             {
                 switch (modelType)
                 {
-                    case K_HRC_SKELETON:
+                    case ModelType.K_HRC_SKELETON:
                         ReadFieldFrameData(fSkeleton, ref fAnimation, strFileName, bMerge);
 
                         iinputFrameData = 1;
                         break;
 
-                    case K_AA_SKELETON:
-                    case K_MAGIC_SKELETON:
+                    case ModelType.K_AA_SKELETON:
+                    case ModelType.K_MAGIC_SKELETON:
                         //iinputFrameData = WriteBattleFrameDataPack(ref bAnimationsPack, strFileName);
                         break;
                 }
@@ -579,14 +400,14 @@ namespace KimeraCS
             {
                 switch (modelType)
                 {
-                    case K_HRC_SKELETON:
+                    case ModelType.K_HRC_SKELETON:
                         WriteFieldFrameData(fSkeleton, fAnimation, strFileName);
 
                         ioutputFrameData = 1;
                         break;
 
-                    case K_AA_SKELETON:
-                    case K_MAGIC_SKELETON:
+                    case ModelType.K_AA_SKELETON:
+                    case ModelType.K_MAGIC_SKELETON:
                         //ioutputFrameData = WriteBattleAnimationsPack(ref bAnimationsPack, strFileName);
                         break;
                 }
@@ -609,14 +430,14 @@ namespace KimeraCS
             {
                 switch (modelType)
                 {
-                    case K_HRC_SKELETON:
+                    case ModelType.K_HRC_SKELETON:
                         ReadFieldFrameDataSelective(fSkeleton, ref fAnimation, strFileName);
 
                         iinputFrameData = 1;
                         break;
 
-                    case K_AA_SKELETON:
-                    case K_MAGIC_SKELETON:
+                    case ModelType.K_AA_SKELETON:
+                    case ModelType.K_MAGIC_SKELETON:
                         //iinputFrameData = WriteBattleFrameDataPack(ref bAnimationsPack, strFileName);
                         break;
                 }
